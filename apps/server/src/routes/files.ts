@@ -11,6 +11,7 @@ import { clock } from '../lib/clock.js';
 import { config } from '../config.js';
 import { dirty, fileDir, filePath, isViewableImage, newStorageKey, rememberDeletes, removeStored, thumbPath, toFileInfo } from '../lib/store.js';
 import { ownItem } from './items.js';
+import { ownNote } from './notes.js';
 
 const MAX_THUMB = 400 * 1024;
 
@@ -58,7 +59,7 @@ export async function fileRoutes(app: FastifyInstance, { db }: AppContext) {
   // ---- Files ----
 
   /**
-   * Upload one file to an item or a comment (multipart: itemId or commentId first, then `file`,
+   * Upload one file to an item, a comment or a note (multipart: itemId, commentId or noteId first, then `file`,
    * optionally `thumb` – a small JPEG the browser made of an image – and its width/height).
    */
   app.post('/files', async (req) => {
@@ -89,12 +90,14 @@ export async function fileRoutes(app: FastifyInstance, { db }: AppContext) {
       if (!stored) throw badInput();
       const itemId = fields.itemId ? Number(fields.itemId) : null;
       const commentId = fields.commentId ? Number(fields.commentId) : null;
-      if (!!itemId === !!commentId) throw badInput();
+      const noteId = fields.noteId ? Number(fields.noteId) : null;
+      if ([itemId, commentId, noteId].filter(Boolean).length !== 1) throw badInput();
       if (itemId) await ownItem(db, user.id, itemId);
       if (commentId) await ownComment(user.id, commentId);
+      if (noteId) await ownNote(db, user.id, noteId);
       const dim = (v?: string) => (v && /^\d{1,6}$/.test(v) ? Number(v) : null);
       const [res] = await db.insert(files).values({
-        userId: user.id, itemId, commentId, name: stored.name, mime: stored.mime, size: stored.size,
+        userId: user.id, itemId, commentId, noteId, name: stored.name, mime: stored.mime, size: stored.size,
         width: dim(fields.width), height: dim(fields.height), hasThumb: thumb, storageKey: stored.key,
       });
       const [row] = await db.select().from(files).where(eq(files.id, res.insertId));

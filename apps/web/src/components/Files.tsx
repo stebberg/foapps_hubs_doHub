@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { FileInfo } from '@dohub/shared';
 import { api } from '../lib/api';
 import { changed, formatSize, run, toast } from '../lib/data';
-import { uploadFile } from '../lib/upload';
+import { uploadFile, type FileTarget } from '../lib/upload';
 import { errorKey } from '../lib/api';
 import i18n from '../i18n';
 import { confirmDialog, Modal, openDialog } from './Dialogs';
@@ -67,7 +67,7 @@ function ImageViewer({ start, all, done }: { start: FileInfo; all: FileInfo[]; d
 }
 
 /** Uploads files one by one with progress; resolves when all are done. */
-export async function uploadAll(target: { itemId: number } | { commentId: number }, files: File[], onProgress: (text: string | null) => void) {
+export async function uploadAll(target: FileTarget, files: File[], onProgress: (text: string | null) => void) {
   let ok = 0;
   for (const [n, file] of files.entries()) {
     try {

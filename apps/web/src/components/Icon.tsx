@@ -14,6 +14,8 @@ const PATHS: Record<string, string> = {
   comment: 'M4 5h16v11H9l-5 4z',
   paperclip: 'M20 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7',
   text: 'M4 6h16M4 11h16M4 16h10',
+  note: 'M5 3h10l4 4v14H5zM14 3v5h5M8 12h8M8 16h6',
+  'check-circle': 'M8 12.5l2.8 2.8L16.5 9.5M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z',
   tree: 'M4 4h6v5H4zM14 10h6v5h-6zM14 17h6v4h-6zM7 9v10h7M7 12.5h7',
   list: 'M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01',
   trash: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',

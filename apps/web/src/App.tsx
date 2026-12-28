@@ -17,6 +17,7 @@ import SearchPage from './pages/SearchPage';
 import SettingsPage from './pages/SettingsPage';
 import PairPage from './pages/PairPage';
 import TagPage from './pages/TagPage';
+import NotesPage from './pages/NotesPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -56,13 +57,14 @@ function Shell() {
     const id = await openAddDialog(inCat ? Number(inCat.params.id) : null);
     if (id && !inCat && loc.pathname !== '/inbox') nav(`/i/${id}`);
   };
-  // "q" anywhere (not while typing) adds an item, like in Todoist.
+  // "q" anywhere (not while typing) adds an item, like in Todoist; "n" starts a note.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
-      if (e.key !== 'q' || e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, select, [contenteditable]') || document.querySelector('.modal')) return;
+      if ((e.key !== 'q' && e.key !== 'n') || e.ctrlKey || e.metaKey || e.altKey || el.closest('input, textarea, select, [contenteditable]') || document.querySelector('.modal')) return;
       e.preventDefault();
-      void quickAdd();
+      if (e.key === 'n') nav('/notes/new');
+      else void quickAdd();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -85,6 +87,8 @@ function Shell() {
           <Route path="/inbox" element={<ListPage inbox />} />
           <Route path="/today" element={<DatedPage view="today" />} />
           <Route path="/upcoming" element={<DatedPage view="upcoming" />} />
+          <Route path="/notes" element={<NotesPage />} />
+          <Route path="/notes/:id" element={<NotesPage />} />
           <Route path="/search" element={<SearchPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/pair" element={<PairPage />} />

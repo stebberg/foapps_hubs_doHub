@@ -228,3 +228,31 @@ export interface Integrations {
   };
   pushover: { configured: boolean; morning: string | null; due: boolean; before: number };
 }
+
+/* ---- Notes: quick plain text, turned into a task when needed ---- */
+
+export const noteInput = z.object({ body: z.string().max(200_000).optional() });
+export const notePatch = z.object({ body: z.string().max(200_000).optional(), tags: z.array(id).max(50).optional() });
+export const noteDeleteSchema = z.object({ ids: z.array(id).min(1).max(1000) });
+export const noteTaskSchema = z.object({
+  title: z.string().trim().min(1).max(500),
+  description: z.string().max(200_000).nullable().optional(),
+  /** null = Inbox. */
+  categoryId: id.nullable().optional(),
+});
+
+export interface NoteRow {
+  id: number;
+  /** The start of the text, on one line. */
+  preview: string;
+  createdAt: string;
+  updatedAt: string;
+  tags: number[];
+  files: number;
+  /** The task made from it (while it exists). */
+  task: { id: number; title: string; done: boolean } | null;
+}
+export interface NoteDetail extends NoteRow {
+  body: string;
+  fileList: FileInfo[];
+}

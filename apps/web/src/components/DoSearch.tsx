@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { useNavigate } from 'react-router';
-import type { ItemHit, Tag } from '@dohub/shared';
+import type { ItemHit, NoteRow, Tag } from '@dohub/shared';
 import { api } from '../lib/api';
 import { dueLabel, type CategoryData } from '../lib/data';
 import { SearchPanel, matchesAll, type SearchGroup } from './HubSearch';
@@ -17,7 +17,9 @@ const lists = () => {
 };
 
 async function search(q: string): Promise<SearchGroup[]> {
-  const [[cd, td], found] = await Promise.all([lists(), api.get<{ items: ItemHit[] }>(`/items/search?q=${encodeURIComponent(q)}`)]);
+  const [[cd, td], found, notes] = await Promise.all([
+    lists(), api.get<{ items: ItemHit[] }>(`/items/search?q=${encodeURIComponent(q)}`), api.get<{ notes: NoteRow[] }>(`/notes?q=${encodeURIComponent(q)}`),
+  ]);
   const byId = new Map(cd.categories.map((c) => [c.id, c]));
   const pathOf = (id: number | null) => {
     const out: string[] = [];
@@ -31,6 +33,10 @@ async function search(q: string): Promise<SearchGroup[]> {
       key: `i-${it.id}`, title: it.title, to: `/i/${it.id}`, icon: <Icon name="check" size={18} />,
       sub: [it.path || 'Inbox', it.dueDate ? dueLabel(it.dueDate) : ''].filter(Boolean).join(' · '),
     })) },
+    { title: 'Notes', hits: notes.notes.slice(0, 6).map((n) => ({
+      key: `n-${n.id}`, title: n.preview || 'Empty note', to: `/notes/${n.id}`, icon: <Icon name="note" size={18} />,
+      sub: new Date(n.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+    })) },
     { title: 'Categories', hits: cats.slice(0, 8).map((c) => ({
       key: `c-${c.id}`, title: c.name, to: `/c/${c.id}`, icon: <Icon name="list" size={18} />, sub: pathOf(c.parentId) || undefined,
     })) },
@@ -42,7 +48,7 @@ export function DoSearch() {
   const nav = useNavigate();
   const go = useCallback((to: string) => nav(to), [nav]);
   return (
-    <SearchPanel search={search} go={go} placeholder="Search tasks, categories, tags" hint="Words in a task's title or notes, or a category or tag name."
+    <SearchPanel search={search} go={go} placeholder="Search tasks, notes, categories, tags" hint="Words in a task or a note, or a category or tag name."
       footer={(q) => ({ label: `Show all tasks matching “${q}”`, to: `/search?q=${encodeURIComponent(q)}` })} />
   );
 }

@@ -16,6 +16,7 @@ import { meRoutes } from './routes/me.js';
 import { categoryRoutes } from './routes/categories.js';
 import { itemRoutes } from './routes/items.js';
 import { fileRoutes } from './routes/files.js';
+import { noteRoutes } from './routes/notes.js';
 import { integrationRoutes } from './routes/integrations.js';
 import { deviceRoutes } from './routes/devices.js';
 import type { Fetch } from './lib/todoist.js';
@@ -70,6 +71,7 @@ export async function buildApp(ctx: AppContext, opts: { webDist?: string; logger
     await categoryRoutes(api, ctx);
     await itemRoutes(api, ctx);
     await fileRoutes(api, ctx);
+    await noteRoutes(api, ctx);
     await integrationRoutes(api, ctx);
     await deviceRoutes(api, ctx);
   }, { prefix: '/api' });

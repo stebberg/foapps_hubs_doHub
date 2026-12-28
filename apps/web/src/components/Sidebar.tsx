@@ -178,6 +178,7 @@ export function Sidebar({ onNavigate, onQuickAdd }: { onNavigate: () => void; on
         </li>
         <li><NavLink to="/today" onClick={onNavigate}><Icon name="calendar-today" size={17} />{t('nav.today')}{!!dated?.today && <span className="count hot">{dated.today}</span>}</NavLink></li>
         <li><NavLink to="/upcoming" onClick={onNavigate}><Icon name="calendar" size={17} />{t('nav.upcoming')}</NavLink></li>
+        <li><NavLink to="/notes" onClick={onNavigate} title="Notes (n for a new one)"><Icon name="note" size={17} />Notes</NavLink></li>
       </ul>
 
       <div className={`side-section${rootOver ? ' drop-into' : ''}`}

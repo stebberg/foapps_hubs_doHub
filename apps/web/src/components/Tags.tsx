@@ -66,10 +66,15 @@ function PickBody({ tags, initial, done }: { tags: Tag[]; initial: number[]; don
   );
 }
 
+/** Choose tags (and make new ones); null = cancelled. */
+export async function pickTags(current: number[]) {
+  const { tags } = await api.get<{ tags: Tag[] }>('/tags');
+  return openDialog<number[]>((done) => <PickBody tags={tags} initial={current} done={done} />);
+}
+
 /** Choose an item's tags (and make new ones). */
 export async function editTags(itemId: number, current: number[]) {
-  const { tags } = await api.get<{ tags: Tag[] }>('/tags');
-  const picked = await openDialog<number[]>((done) => <PickBody tags={tags} initial={current} done={done} />);
+  const picked = await pickTags(current);
   if (picked) await run(() => api.patch(`/items/${itemId}`, { tags: picked }));
 }
 

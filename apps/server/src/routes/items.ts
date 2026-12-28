@@ -6,7 +6,7 @@ import {
 } from '@dohub/shared';
 import type { AppContext } from '../app.js';
 import type { DbOrTx } from '../db/client.js';
-import { categories, categoryFields, files, itemTags, itemValues, items, tags } from '../db/schema.js';
+import { categories, categoryFields, files, itemTags, itemValues, items, noteTags, tags } from '../db/schema.js';
 import { requireUser } from '../lib/auth.js';
 import { ApiError, badInput, notFound } from '../lib/errors.js';
 import { clock } from '../lib/clock.js';
@@ -186,6 +186,7 @@ export async function itemRoutes(app: FastifyInstance, { db }: AppContext) {
     const t = await ownTag(user.id, Number(req.params.id));
     await db.transaction(async (tx) => {
       await tx.delete(itemTags).where(eq(itemTags.tagId, t.id));
+      await tx.delete(noteTags).where(eq(noteTags.tagId, t.id));
       await tx.delete(tags).where(eq(tags.id, t.id));
     });
     return { ok: true };

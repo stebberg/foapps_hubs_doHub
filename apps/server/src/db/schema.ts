@@ -130,6 +130,7 @@ export const files = mysqlTable('files', {
   userId: int('user_id').notNull(),
   itemId: int('item_id'),
   commentId: int('comment_id'),
+  noteId: int('note_id'),
   name: varchar('name', { length: 255 }).notNull(),
   mime: varchar('mime', { length: 120 }).notNull(),
   size: int('size').notNull(),
@@ -139,7 +140,7 @@ export const files = mysqlTable('files', {
   hasThumb: boolean('has_thumb').notNull().default(false),
   storageKey: varchar('storage_key', { length: 64 }).notNull(),
   createdAt: created(),
-}, (t) => [index('files_item').on(t.itemId), index('files_comment').on(t.commentId)]);
+}, (t) => [index('files_item').on(t.itemId), index('files_comment').on(t.commentId), index('files_note').on(t.noteId)]);
 
 /** Things deleted here that still have to be deleted in Todoist. */
 export const tdDeletes = mysqlTable('td_deletes', {
@@ -195,3 +196,19 @@ export const itemTags = mysqlTable('item_tags', {
   itemId: int('item_id').notNull(),
   tagId: int('tag_id').notNull(),
 }, (t) => [primaryKey({ columns: [t.itemId, t.tagId] }), index('item_tags_tag').on(t.tagId)]);
+
+/** Quick notes: plain text, newest first; a note can be turned into a task (item_id), and stays. */
+export const notes = mysqlTable('notes', {
+  id: int('id').autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  body: mediumtext('body').notNull(),
+  /** The task made from it. */
+  itemId: int('item_id'),
+  createdAt: created(),
+  updatedAt: datetime('updated_at', { mode: 'date' }).notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index('notes_user').on(t.userId, t.createdAt)]);
+
+export const noteTags = mysqlTable('note_tags', {
+  noteId: int('note_id').notNull(),
+  tagId: int('tag_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.noteId, t.tagId] }), index('note_tags_tag').on(t.tagId)]);

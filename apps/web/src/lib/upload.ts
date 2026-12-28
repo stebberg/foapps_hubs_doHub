@@ -25,14 +25,15 @@ async function makeThumb(file: File): Promise<{ blob: Blob; width: number; heigh
   }
 }
 
-/** Uploads one file to an item or a comment; `progress` gets 0..1. */
-export async function uploadFile(target: { itemId: number } | { commentId: number }, file: File, progress?: (p: number) => void): Promise<FileInfo> {
+export type FileTarget = { itemId: number } | { commentId: number } | { noteId: number };
+
+/** Uploads one file to an item, a comment or a note; `progress` gets 0..1. */
+export async function uploadFile(target: FileTarget, file: File, progress?: (p: number) => void): Promise<FileInfo> {
   const { maxUploadBytes } = await publicConfig();
   if (file.size > maxUploadBytes) throw new ApiError(413, 'too_large');
   const thumb = await makeThumb(file);
   const form = new FormData();
-  if ('itemId' in target) form.append('itemId', String(target.itemId));
-  else form.append('commentId', String(target.commentId));
+  for (const [k, v] of Object.entries(target)) form.append(k, String(v));
   if (thumb) { form.append('width', String(thumb.width)); form.append('height', String(thumb.height)); }
   form.append('file', file, file.name);
   if (thumb) form.append('thumb', thumb.blob, 'thumb.jpg');

@@ -36,6 +36,13 @@
       "when": 1797186400000,
       "tag": "0004_tags",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797272800000,
+      "tag": "0005_notes",
+      "breakpoints": true
     }
   ]
 }
