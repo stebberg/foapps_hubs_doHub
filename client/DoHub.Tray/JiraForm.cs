@@ -209,10 +209,12 @@ internal sealed class JiraForm : Form
         _loading = false;
     }
 
+    /// <summary>Picks the feed's list; nothing yet while doHub's lists are still being read (they come on Load).</summary>
     private void SelectList(int? id)
     {
+        if (_list.Items.Count == 0) { _list.SelectedIndex = -1; return; }
         var i = _lists.FindIndex(l => l.Id == id);
-        _list.SelectedIndex = i >= 0 ? i : 0;
+        _list.SelectedIndex = i >= 0 && i < _list.Items.Count ? i : 0;
     }
 
     /// <summary>The doHub lists as "Work › Jira" paths.</summary>
