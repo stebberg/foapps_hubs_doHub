@@ -433,3 +433,8 @@ h1 .tag-chip { font-size: 20px; line-height: 30px; padding: 0 12px; }
   .tc-purple { --tc-bg: #302449; --tc-fg: #c0a6ff; }
   .tc-pink { --tc-bg: #46213a; --tc-fg: #ff9fd2; }
 }
+
+/* The Windows app: as wide as its window. */
+html.in-app body { background: var(--bg); }
+html.in-app .shell { max-width: none; margin: 0; border-inline: 0; }
+html.in-app .main { max-width: none; }
