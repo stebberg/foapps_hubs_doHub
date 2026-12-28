@@ -61,6 +61,8 @@ export const itemPatch = z.object({
   recurrence: z.null().optional(),
   /** Custom field values by field id; an empty string or null removes a value. */
   values: z.record(z.string().regex(/^\d+$/), z.string().max(10_000).nullable()).optional(),
+  /** The item's tags (ids of the person's own tags); replaces them. */
+  tags: z.array(id).max(30).optional(),
 });
 
 /** Move an item: into a category (or the Inbox with null), or under another item. */
@@ -137,7 +139,18 @@ export interface ItemRow {
   subTotal: number;
   commentCount: number;
   fileCount: number;
+  /** Tag ids (the person's tags: GET /tags). */
+  tags: number[];
 }
+
+export const TAG_COLORS = ['gray', 'red', 'orange', 'yellow', 'green', 'teal', 'blue', 'purple', 'pink'] as const;
+export type TagColor = (typeof TAG_COLORS)[number];
+export interface Tag { id: number; name: string; color: TagColor; open: number }
+export const tagInput = z.object({
+  name: z.string().trim().min(1).max(40).transform((s) => s.replace(/^#/, '')),
+  color: z.enum(TAG_COLORS).optional(),
+});
+export const tagPatch = tagInput.partial();
 
 export interface Comment {
   id: number;

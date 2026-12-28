@@ -8,6 +8,7 @@ import { deleteItem, moveItem, toggleDone } from '../lib/actions';
 import { menuHandlers, openMenu, type MenuItem } from './ContextMenu';
 import { editDue } from './DatePicker';
 import { Icon } from './Icon';
+import { TagChips, editTags, useTags } from './Tags';
 
 /** The round check button; done items show a check. */
 export function CheckButton({ done, onToggle, small }: { done: boolean; onToggle: () => void; small?: boolean }) {
@@ -33,6 +34,7 @@ export function itemMenu(it: ItemRow, nav: (to: string) => void): MenuItem[] {
     { label: 'Open', onClick: () => nav(`/i/${it.id}`) },
     { label: it.done ? 'Mark as not done' : 'Mark as done', onClick: () => void toggleDone(it.id, it.done) },
     { label: 'Due date…', onClick: () => void editDue(it) },
+    { label: 'Tags…', onClick: () => void editTags(it.id, it.tags) },
     ...(it.parentId ? [{ label: 'Make top item', onClick: () => void moveItem(it.id, { toTop: true }) }] : []),
     { label: 'Move to Inbox', disabled: !it.categoryId && !it.parentId, onClick: () => void moveItem(it.id, { categoryId: null }) },
     { separator: true, label: '' },
@@ -46,6 +48,7 @@ export function ItemRowView({ it, path, draggable = true, onDropOn }: {
   onDropOn?: (dragId: number, zone: Zone) => void;
 }) {
   const nav = useNavigate();
+  const tags = useTags().data?.tags;
   const [zone, setZone] = useState<Zone | null>(null);
   const drop = onDropOn ? dropProps((d) => d.kind === 'item' && d.id !== it.id, (d) => { const z = zone ?? 'into'; setZone(null); onDropOn(d.id, z); }, (o) => { if (!o) setZone(null); }) : {};
   return (
@@ -60,9 +63,10 @@ export function ItemRowView({ it, path, draggable = true, onDropOn }: {
       <CheckButton done={it.done} onToggle={() => toggleDone(it.id, it.done)} />
       <div className="item-main">
         <a className="item-title" href={`/i/${it.id}`} onClick={(e) => { e.preventDefault(); }} draggable={false}>{it.title}</a>
-        {(path || it.dueDate || it.subTotal > 0 || it.commentCount > 0 || it.fileCount > 0 || it.hasDescription) && (
+        {(path || it.dueDate || it.subTotal > 0 || it.commentCount > 0 || it.fileCount > 0 || it.hasDescription || it.tags.length > 0) && (
           <div className="item-meta">
             {it.dueDate && !it.done && <DueChip date={it.dueDate} time={it.dueTime} recurrence={it.recurrence} />}
+            <TagChips ids={it.tags} tags={tags} />
             {it.subTotal > 0 && <span title="Subitems done"><Icon name="subitems" size={13} />{it.subTotal - it.subOpen}/{it.subTotal}</span>}
             {it.commentCount > 0 && <span title="Comments"><Icon name="comment" size={13} />{it.commentCount}</span>}
             {it.fileCount > 0 && <span title="Files"><Icon name="paperclip" size={13} />{it.fileCount}</span>}

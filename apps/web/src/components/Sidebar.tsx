@@ -11,6 +11,7 @@ import { confirmDialog, pickIcon, prompt } from './Dialogs';
 import { openCategorySettings } from './CategorySettings';
 import { useSession } from '../lib/session';
 import { Icon } from './Icon';
+import { tagMenu, useTags } from './Tags';
 
 /** Which categories are open, remembered on the server (all devices). */
 function useExpanded() {
@@ -122,6 +123,7 @@ export function Sidebar({ onNavigate, onQuickAdd }: { onNavigate: () => void; on
   const [inboxOver, setInboxOver] = useState(false);
   const [rootOver, setRootOver] = useState(false);
   const [dated, setDated] = useState<{ today: number } | null>(null);
+  const tags = useTags().data?.tags;
   const cats = data?.categories ?? [];
   const top = cats.filter((c) => !c.parentId).sort((a, b) => a.position - b.position);
 
@@ -192,6 +194,19 @@ export function Sidebar({ onNavigate, onQuickAdd }: { onNavigate: () => void; on
         {top.map((c) => <CategoryNode key={c.id} c={c} all={cats} depth={0} exp={exp} onNavigate={onNavigate} />)}
         {!top.length && data && <li className="muted small pad-x">{t('nav.no_categories')}</li>}
       </ul>
+
+      {!!tags?.length && <>
+        <div className="side-section"><span>Tags</span></div>
+        <ul className="side-nav side-tags">
+          {tags.map((tg) => (
+            <li key={tg.id}>
+              <NavLink to={`/t/${tg.id}`} onClick={onNavigate} {...menuHandlers(() => tagMenu(tg, () => nav('/inbox')))}>
+                <span className={`tag-dot tc-${tg.color}`} />{tg.name}{!!tg.open && <span className="count">{tg.open}</span>}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </>}
     </nav>
   );
 }

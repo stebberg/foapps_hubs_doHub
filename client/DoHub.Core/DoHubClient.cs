@@ -119,6 +119,13 @@ public sealed class DoHubClient : IDisposable
         return known;
     }
 
+    /// <summary>Tags the tickets under `prefix` that aren't in `present` (and untags those that are again).</summary>
+    public async Task<(int Tagged, int Untagged)> GoneAsync(string prefix, IEnumerable<string> present, string tag, CancellationToken ct = default)
+    {
+        var res = await Send<JsonElement>(HttpMethod.Post, "api/import/gone", new { prefix, present = present.Distinct().ToArray(), tag }, auth: true, ct);
+        return (res.GetProperty("tagged").GetInt32(), res.GetProperty("untagged").GetInt32());
+    }
+
     public Task<ImportResult> ImportAsync(ImportRequest request, CancellationToken ct = default)
         => Send<ImportResult>(HttpMethod.Post, "api/import", request, auth: true, ct);
 

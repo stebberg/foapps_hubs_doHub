@@ -39,6 +39,7 @@ _ = Task.Run(async () =>
         var path = ctx.Request.Url!.AbsolutePath;
         string body; var status = 200;
         if (ctx.Request.Headers["Authorization"] != $"Bearer {Token}") { status = 401; body = "{\"errorMessages\":[\"no\"]}"; }
+        else if (path == "/rest/api/2/search" && ctx.Request.QueryString["jql"] == "fail") { status = 400; body = "{\"errorMessages\":[\"bad JQL\"]}"; }
         else if (path == "/rest/api/2/search") body = $"{{\"total\":{issues.Count},\"issues\":[{string.Join(",", issues)}]}}";
         else if (path.StartsWith("/rest/api/2/issue/") && path.EndsWith("/comment"))
             body = "{\"comments\":[{\"author\":{\"displayName\":\"Bo Ek\"},\"created\":\"2026-12-21T11:00:00.000+0100\",\"body\":\"Still burning\"}]}";
@@ -87,6 +88,16 @@ if (args.Length >= 2)
     issues.Add(Issue("ABC-3", "New one", "2026-12-22T08:00:00.000+0100"));
     var run3 = await importer.RunAsync([feed]);
     Check(run3.Created == 1 && run3.NewTitles[0] == "ABC-3 New one", "a new ticket comes in");
+    var abc1 = issues.First(i => i.Contains("\"ABC-1\""));
+    issues.Remove(abc1);
+    var run4 = await importer.RunAsync([feed], "Gone from Jira");
+    Check(run4.Tagged == 1 && run4.GoneSkipped == null, $"a ticket gone from the search is tagged ({run4.Tagged})");
+    issues.Add(abc1);
+    var run5 = await importer.RunAsync([feed], "Gone from Jira");
+    Check(run5.Untagged == 1, "and untagged when it is back");
+    var bad = new JiraFeed { Name = "Broken", Jql = "fail" };
+    var run6 = await importer.RunAsync([feed, bad], "Gone from Jira");
+    Check(run6.Tagged == 0 && run6.GoneSkipped != null, "no gone check when a search fails");
     try { await new DoHubClient(args[0], token: "dod_wrong").MeAsync(); Check(false, "a wrong doHub token"); }
     catch (SignedOutException) { Check(true, "a wrong doHub token means signed out"); }
 }

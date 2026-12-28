@@ -104,4 +104,47 @@ describe('import', () => {
     const bertCat = (await b.post('/api/categories', { name: 'Mine' })).body.id;
     expect((await call('POST', '/api/import', { key: 'jira:x:2', title: 'x', categoryId: bertCat })).status).toBe(404);
   });
+
+  it('tags the tickets Jira no longer lists, never items made by hand, and untags them when they come back', async () => {
+    const call = app(await pair('GONE-PC'));
+    const key = (n: number) => `jira:jira.example.com:GONE-${n}`;
+    const ids: number[] = [];
+    for (const n of [1, 2, 3]) ids.push((await call('POST', '/api/import', { key: key(n), title: `GONE-${n}` })).body.itemId);
+    const byHand = (await a.post('/api/items', { title: 'Mine' })).body.item.id;
+    const gone = (present: number[]) => call('POST', '/api/import/gone', { prefix: 'jira:jira.example.com:', present: present.map(key), tag: 'Gone from Jira' });
+    // Nothing gone: no tag is made.
+    expect((await gone([1, 2, 3])).body).toEqual({ tagged: 0, untagged: 0 });
+    expect((await a.get('/api/tags')).body.tags.find((t: any) => t.name === 'Gone from Jira')).toBeUndefined();
+    expect((await gone([1])).body).toEqual({ tagged: 2, untagged: 0 });
+    const tag = (await a.get('/api/tags')).body.tags.find((t: any) => t.name === 'Gone from Jira');
+    expect(tag).toMatchObject({ color: 'orange', open: 2 });
+    expect((await a.get(`/api/tags/${tag.id}/items`)).body.items.map((i: any) => i.title).sort()).toEqual(['GONE-2', 'GONE-3']);
+    expect((await a.get(`/api/items/${byHand}`)).body.item.tags).toEqual([]);
+    // GONE-2 is back in Jira.
+    expect((await gone([1, 2])).body).toEqual({ tagged: 0, untagged: 1 });
+    expect((await a.get(`/api/items/${ids[1]}`)).body.item.tags).toEqual([]);
+    expect((await a.get(`/api/items/${ids[2]}`)).body.item.tags).toEqual([tag.id]);
+  });
+});
+
+describe('tags', () => {
+  it('are one\'s own across every list: set on items, renamed, listed, removed', async () => {
+    const work = (await a.post('/api/tags', { name: '#work', color: 'blue' })).body.tag;
+    expect(work).toMatchObject({ name: 'work', color: 'blue' });
+    expect((await a.post('/api/tags', { name: 'work' })).status).toBe(409);
+    const cat = (await a.post('/api/categories', { name: 'Home' })).body.id;
+    const x = (await a.post('/api/items', { title: 'Paint', categoryId: cat })).body.item.id;
+    const y = (await a.post('/api/items', { title: 'Email boss' })).body.item.id;
+    for (const id of [x, y]) expect((await a.patch(`/api/items/${id}`, { tags: [work.id] })).status).toBe(200);
+    expect((await a.get(`/api/items?category=${cat}`)).body.items[0].tags).toEqual([work.id]);
+    expect((await a.get(`/api/tags/${work.id}/items`)).body.items.map((i: any) => i.title).sort()).toEqual(['Email boss', 'Paint']);
+    // Someone else's tag can't be used or seen.
+    const theirs = (await b.post('/api/tags', { name: 'secret' })).body.tag;
+    expect((await a.patch(`/api/items/${x}`, { tags: [theirs.id] })).status).toBe(400);
+    expect((await a.get(`/api/tags/${theirs.id}/items`)).status).toBe(404);
+    expect((await a.patch(`/api/tags/${work.id}`, { name: 'job', color: 'green' })).status).toBe(200);
+    expect((await a.get('/api/tags')).body.tags.find((t: any) => t.id === work.id)).toMatchObject({ name: 'job', color: 'green', open: 2 });
+    expect((await a.del(`/api/tags/${work.id}`)).status).toBe(200);
+    expect((await a.get(`/api/items/${x}`)).body.item.tags).toEqual([]);
+  });
 });

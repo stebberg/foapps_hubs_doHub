@@ -180,3 +180,18 @@ export const imports = mysqlTable('imports', {
   itemId: int('item_id'),
   createdAt: created(),
 }, (t) => [primaryKey({ columns: [t.userId, t.sourceKey] })]);
+
+/** A person's own tags, the same in every list. */
+export const tags = mysqlTable('tags', {
+  id: int('id').autoincrement().primaryKey(),
+  userId: int('user_id').notNull(),
+  name: varchar('name', { length: 40 }).notNull(),
+  /** One of TAG_COLORS (shared). */
+  color: varchar('color', { length: 12 }).notNull().default('gray'),
+  createdAt: created(),
+}, (t) => [uniqueIndex('tags_name').on(t.userId, t.name)]);
+
+export const itemTags = mysqlTable('item_tags', {
+  itemId: int('item_id').notNull(),
+  tagId: int('tag_id').notNull(),
+}, (t) => [primaryKey({ columns: [t.itemId, t.tagId] }), index('item_tags_tag').on(t.tagId)]);

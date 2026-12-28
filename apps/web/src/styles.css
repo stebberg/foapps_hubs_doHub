@@ -397,3 +397,39 @@ button.check.small { width: 16px; height: 16px; }
 .brand .brand-switch .hub { margin-left: 0; }
 .brand .brand-switch .chev { margin-left: 3px; }
 a.brand-mark:hover { text-decoration: none; filter: brightness(1.08); }
+
+/* ---- Tags ---- */
+.tag-chip { display: inline-flex; align-items: center; padding: 0 7px; border-radius: 999px; font-size: 12px; line-height: 19px; font-weight: 500; white-space: nowrap; background: var(--tc-bg); color: var(--tc-fg); border: 0; }
+.tag-chip.link { cursor: pointer; }
+.tag-chip.link:hover { filter: brightness(0.95); }
+h1 .tag-chip { font-size: 20px; line-height: 30px; padding: 0 12px; }
+.tag-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tc-fg); flex: none; margin: 0 4px; }
+.prop-tags { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.prop-tags:empty { display: none; }
+.tag-pick { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; }
+.tag-pick label { display: flex; align-items: center; gap: 8px; padding: 5px 4px; border-radius: 6px; cursor: pointer; }
+.tag-pick label:hover { background: var(--hover); }
+.link-btn { background: none; border: 0; color: var(--accent); padding: 5px 4px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px; font: inherit; }
+.tag-colors { display: flex; flex-wrap: wrap; gap: 8px; }
+.tag-colors .tag-chip { cursor: pointer; font-size: 14px; line-height: 26px; padding: 0 12px; }
+.tag-colors .tag-chip.on { outline: 2px solid var(--tc-fg); outline-offset: 1px; }
+.tc-gray { --tc-bg: #ececec; --tc-fg: #555; }
+.tc-red { --tc-bg: #fde2e0; --tc-fg: #b42318; }
+.tc-orange { --tc-bg: #fde9d6; --tc-fg: #b54708; }
+.tc-yellow { --tc-bg: #fbf1c7; --tc-fg: #8a6500; }
+.tc-green { --tc-bg: #dcf3e3; --tc-fg: #1a7f37; }
+.tc-teal { --tc-bg: #d5f2f0; --tc-fg: #0e7470; }
+.tc-blue { --tc-bg: #dde9fd; --tc-fg: #1d5bd8; }
+.tc-purple { --tc-bg: #ece3fc; --tc-fg: #6b3fd4; }
+.tc-pink { --tc-bg: #fce1ef; --tc-fg: #b8287a; }
+@media (prefers-color-scheme: dark) {
+  .tc-gray { --tc-bg: #3a3a3a; --tc-fg: #cfcfcf; }
+  .tc-red { --tc-bg: #4a2220; --tc-fg: #ff9b92; }
+  .tc-orange { --tc-bg: #4a3020; --tc-fg: #ffb877; }
+  .tc-yellow { --tc-bg: #453b17; --tc-fg: #f3d36b; }
+  .tc-green { --tc-bg: #1d3b27; --tc-fg: #7ddc97; }
+  .tc-teal { --tc-bg: #163b3a; --tc-fg: #6fdad3; }
+  .tc-blue { --tc-bg: #1f2f4d; --tc-fg: #93b6ff; }
+  .tc-purple { --tc-bg: #302449; --tc-fg: #c0a6ff; }
+  .tc-pink { --tc-bg: #46213a; --tc-fg: #ff9fd2; }
+}

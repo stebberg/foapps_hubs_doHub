@@ -1,10 +1,10 @@
 import type { FastifyInstance } from 'fastify';
-import { and, asc, eq, gt, inArray, isNull, lt } from 'drizzle-orm';
+import { and, asc, eq, gt, inArray, isNull, like, lt } from 'drizzle-orm';
 import { createHash, randomBytes, randomInt } from 'node:crypto';
 import { z } from 'zod';
 import type { AppContext } from '../app.js';
 import { config } from '../config.js';
-import { comments, devices, imports, items, pairings, users } from '../db/schema.js';
+import { comments, devices, imports, itemTags, items, pairings, tags, users } from '../db/schema.js';
 import { DEVICE_TOKEN_PREFIX, requireUser, tokenHash } from '../lib/auth.js';
 import { ApiError, notFound } from '../lib/errors.js';
 import { clock } from '../lib/clock.js';
@@ -112,6 +112,38 @@ export async function deviceRoutes(app: FastifyInstance, { db }: AppContext) {
       return { status: 'created' as const, itemId: res.insertId };
     });
     return result;
+  });
+
+  /**
+   * After a full fetch: the things brought in under `prefix` (one Jira server's tickets) that the source no longer
+   * lists get the tag, and those it lists again lose it. Only items still open; made by hand ones are never touched
+   * (they have no import key).
+   */
+  app.post('/import/gone', async (req) => {
+    const user = requireUser(req);
+    const b = z.object({
+      prefix: z.string().min(3).max(150), present: z.array(z.string().max(190)).max(10_000),
+      tag: z.string().trim().min(1).max(40).transform((s) => s.replace(/^#/, '')),
+    }).parse(req.body);
+    const present = new Set(b.present);
+    const pat = `${b.prefix.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+    const rows = await db.select({ key: imports.sourceKey, itemId: imports.itemId }).from(imports)
+      .innerJoin(items, eq(items.id, imports.itemId))
+      .where(and(eq(imports.userId, user.id), like(imports.sourceKey, pat), isNull(items.doneAt)));
+    const gone = rows.filter((r) => !present.has(r.key)).map((r) => r.itemId!);
+    const back = rows.filter((r) => present.has(r.key)).map((r) => r.itemId!);
+    let [tag] = await db.select().from(tags).where(and(eq(tags.userId, user.id), eq(tags.name, b.tag)));
+    if (!tag && !gone.length) return { tagged: 0, untagged: 0 };
+    if (!tag) {
+      await db.insert(tags).values({ userId: user.id, name: b.tag, color: 'orange' }).onDuplicateKeyUpdate({ set: { name: b.tag } });
+      [tag] = await db.select().from(tags).where(and(eq(tags.userId, user.id), eq(tags.name, b.tag)));
+    }
+    const had = new Set((await db.select({ itemId: itemTags.itemId }).from(itemTags).where(eq(itemTags.tagId, tag!.id))).map((r) => r.itemId));
+    const add = gone.filter((id) => !had.has(id));
+    const drop = back.filter((id) => had.has(id));
+    if (add.length) await db.insert(itemTags).values(add.map((itemId) => ({ itemId, tagId: tag!.id })));
+    if (drop.length) await db.delete(itemTags).where(and(eq(itemTags.tagId, tag!.id), inArray(itemTags.itemId, drop)));
+    return { tagged: add.length, untagged: drop.length };
   });
 
   // ---- From the web page (logged in) ----

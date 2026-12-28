@@ -11,6 +11,7 @@ internal sealed class JiraForm : Form
 {
     private readonly TextBox _server = new() { Dock = DockStyle.Fill, PlaceholderText = "https://jira.example.com" };
     private readonly TextBox _email = new() { Dock = DockStyle.Fill, PlaceholderText = "Only for Jira Cloud (…atlassian.net)" };
+    private readonly TextBox _goneTag = new() { Dock = DockStyle.Fill, PlaceholderText = "Empty = off, e.g. Gone from Jira", MaxLength = 40 };
     private readonly TextBox _token = new() { Dock = DockStyle.Fill, UseSystemPasswordChar = true, PlaceholderText = "Personal access token" };
     private readonly NumericUpDown _interval = new() { Minimum = 1, Maximum = 240, Width = 70 };
 
@@ -52,9 +53,10 @@ internal sealed class JiraForm : Form
         _email.Text = settings.Email;
         _token.Text = settings.Token;
         _interval.Value = Math.Clamp(settings.IntervalMinutes, 1, 240);
+        _goneTag.Text = settings.GoneTag;
 
         // ---- Server ----
-        var server = new GroupBox { Text = "Jira", Dock = DockStyle.Top, Height = 150, Padding = new Padding(8) };
+        var server = new GroupBox { Text = "Jira", Dock = DockStyle.Top, Height = 182, Padding = new Padding(8) };
         var st = Grid();
         Row(st, "Server", _server);
         Row(st, "Token", _token);
@@ -63,8 +65,10 @@ internal sealed class JiraForm : Form
         every.Controls.Add(_interval);
         every.Controls.Add(new Label { Text = "minutes (while doHub runs)", AutoSize = true, Padding = new Padding(4, 6, 0, 0) });
         Row(st, "Look every", every);
+        Row(st, "Tag when gone", _goneTag);
         server.Controls.Add(st);
         var tokenHelp = new ToolTip();
+        tokenHelp.SetToolTip(_goneTag, "Tickets brought in earlier that none of the searches below finds any more\n(closed, moved or deleted in Jira) get this tag in doHub, and lose it if they come back.\nTasks you made yourself are never tagged. Skipped when a search fails or finds 100 or more.");
         tokenHelp.SetToolTip(_token, "Jira Data Center: your profile → Personal Access Tokens → Create token.\nJira Cloud: id.atlassian.com → Security → API tokens, and fill in your email.");
 
         // ---- Feeds ----
@@ -303,6 +307,7 @@ internal sealed class JiraForm : Form
         Result = new JiraSettings
         {
             Server = server, Email = _email.Text.Trim(), Token = _token.Text.Trim(), IntervalMinutes = (int)_interval.Value,
+            GoneTag = _goneTag.Text.Trim().TrimStart('#'),
             Feeds = _working.Where(f => !string.IsNullOrWhiteSpace(f.Jql)).ToList(),
         };
         DialogResult = DialogResult.OK;

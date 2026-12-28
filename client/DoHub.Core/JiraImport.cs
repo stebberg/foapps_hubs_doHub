@@ -26,11 +26,19 @@ public sealed class JiraSettings
     public string Email { get; set; } = "";
     [JsonIgnore] public string Token { get; set; } = "";
     public int IntervalMinutes { get; set; } = 5;
+    /// <summary>
+    /// Tag for tickets brought in earlier that none of the searches finds any more (closed, moved, deleted in Jira).
+    /// Empty = don't. Items made by hand are never touched: only imported ones carry a key.
+    /// </summary>
+    public string GoneTag { get; set; } = "";
     public List<JiraFeed> Feeds { get; set; } = [];
     public bool Ready => !string.IsNullOrWhiteSpace(Server) && !string.IsNullOrWhiteSpace(Token) && Feeds.Any(f => f.Enabled && !string.IsNullOrWhiteSpace(f.Jql));
 }
 
-public sealed record ImportRun(int Found, int Created, int Failed, List<string> NewTitles, List<string> Errors)
+/// <param name="Tagged">Tickets newly tagged as gone from Jira; Untagged = back in a search again.</param>
+/// <param name="GoneSkipped">Why the gone check didn't run this time (a search failed or hit the 100 limit), else null.</param>
+public sealed record ImportRun(int Found, int Created, int Failed, List<string> NewTitles, List<string> Errors,
+    int Tagged = 0, int Untagged = 0, string? GoneSkipped = null)
 {
     public static ImportRun Empty => new(0, 0, 0, [], []);
 }
@@ -46,8 +54,17 @@ public sealed class JiraImporter
     /// <summary>The key doHub remembers a ticket by (the server too, so two Jiras can't mix).</summary>
     public string KeyFor(string issueKey) => $"jira:{new Uri(_jira.Server).Host}:{issueKey}";
 
-    public async Task<ImportRun> RunAsync(IEnumerable<JiraFeed> feeds, CancellationToken ct = default)
+    /// <summary>What every key from this Jira starts with.</summary>
+    public string Prefix => $"jira:{new Uri(_jira.Server).Host}:";
+
+    /// <summary>How many tickets one search brings; a search that fills it may have more, so the gone check waits.</summary>
+    public const int SearchLimit = 100;
+
+    public async Task<ImportRun> RunAsync(IEnumerable<JiraFeed> feeds, string? goneTag = null, CancellationToken ct = default)
     {
+        var complete = true;
+        var searched = 0;
+        string? skipped = null;
         int found = 0, created = 0, failed = 0;
         var titles = new List<string>();
         var errors = new List<string>();
@@ -56,12 +73,16 @@ public sealed class JiraImporter
         {
             ct.ThrowIfCancellationRequested();
             List<JiraIssue> issues;
-            try { issues = await _jira.SearchAsync(feed.Jql, 100, ct); }
+            try { issues = await _jira.SearchAsync(feed.Jql, SearchLimit, ct); }
             catch (Exception ex) when (ex is JiraException or HttpRequestException or TaskCanceledException && !ct.IsCancellationRequested)
             {
                 errors.Add($"{Label(feed)}: {ex.Message}");
+                complete = false;
+                skipped ??= $"{Label(feed)} could not be read";
                 continue;
             }
+            searched++;
+            if (issues.Count >= SearchLimit) { complete = false; skipped ??= $"{Label(feed)} finds {SearchLimit} or more tickets"; }
             issues = issues.Where(i => seen.Add(i.Key)).ToList();
             found += issues.Count;
             if (issues.Count == 0) continue;
@@ -82,7 +103,19 @@ public sealed class JiraImporter
                 }
             }
         }
-        return new ImportRun(found, created, failed, titles, errors);
+        int tagged = 0, untagged = 0;
+        if (!string.IsNullOrWhiteSpace(goneTag))
+        {
+            // Only after every search was read in full: a missing page must not look like closed tickets.
+            if (complete && searched > 0)
+            {
+                try { (tagged, untagged) = await _dohub.GoneAsync(Prefix, seen.Select(KeyFor), goneTag.Trim(), ct); }
+                catch (Exception ex) when (ex is DoHubException or HttpRequestException) { errors.Add($"Gone from Jira: {ex.Message}"); }
+            }
+            else skipped ??= "no search was read";
+        }
+        else skipped = null;
+        return new ImportRun(found, created, failed, titles, errors, tagged, untagged, skipped);
     }
 
     private static string Label(JiraFeed f) => string.IsNullOrWhiteSpace(f.Name) ? f.Jql : f.Name;

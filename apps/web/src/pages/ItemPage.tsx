@@ -12,6 +12,7 @@ import { Comments } from '../components/Comments';
 import { editDue } from '../components/DatePicker';
 import { openMenu } from '../components/ContextMenu';
 import { Icon } from '../components/Icon';
+import { TagChips, editTags, useTags } from '../components/Tags';
 
 function TitleEditor({ item }: { item: ItemDetail }) {
   const [v, setV] = useState(item.title);
@@ -36,6 +37,7 @@ export default function ItemPage() {
   const nav = useNavigate();
   const { data, error } = useLoad(() => api.get<{ item: ItemDetail }>(`/items/${id}`), [id]);
   const { data: cats } = useCategories();
+  const tags = useTags().data?.tags;
   const [tree, setTree] = useState(() => { try { return localStorage.getItem('dohub.subtree') === '1'; } catch { return false; } });
   const [showDone, setShowDone] = useState(true);
   const it = data?.item;
@@ -75,6 +77,8 @@ export default function ItemPage() {
         <button className="prop" onClick={() => void editDue(it)}>
           {it.dueDate ? <DueChip date={it.dueDate} time={it.dueTime} /> : <span className="muted"><Icon name="calendar" size={14} /> Due date</span>}
         </button>
+        <span className="prop-tags"><TagChips ids={it.tags} tags={tags} /></span>
+        <button className="prop muted" onClick={() => void editTags(it.id, it.tags)}><Icon name="hash" size={14} /> {it.tags.length ? 'Tags' : 'Add tags'}</button>
         {it.recurrence && <span className="prop repeat-chip" title="Completing it moves it to the next date">↻ {it.recurrence}</span>}
         {it.done && it.doneAt && <span className="muted small">Done {new Date(it.doneAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}</span>}
         {it.parentId && <button className="prop muted small" onClick={() => void moveItem(it.id, { toTop: true })}>Make top item</button>}

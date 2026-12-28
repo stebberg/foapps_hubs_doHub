@@ -4,7 +4,7 @@ import { randomBytes } from 'node:crypto';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import type { Comment, FileInfo, ItemRow } from '@dohub/shared';
 import type { DbOrTx } from '../db/client.js';
-import { comments, files, itemValues, items, tdDeletes, users } from '../db/schema.js';
+import { comments, files, itemTags, itemValues, items, tdDeletes, users } from '../db/schema.js';
 import { config } from '../config.js';
 
 // ---- Files on disk ----
@@ -78,6 +78,7 @@ export async function deleteItems(db: DbOrTx, userId: number, rootIds: number[],
   if (fileRows.length) await db.delete(files).where(inArray(files.id, fileRows.map((f) => f.id)));
   if (commentIds.length) await db.delete(comments).where(inArray(comments.id, commentIds));
   await db.delete(itemValues).where(inArray(itemValues.itemId, ids));
+  await db.delete(itemTags).where(inArray(itemTags.itemId, ids));
   await db.delete(items).where(and(eq(items.userId, userId), inArray(items.id, ids)));
   for (const f of fileRows) removeStored(userId, f.storageKey);
 }
@@ -98,13 +99,16 @@ export async function toRows(db: DbOrTx, rows: (typeof items.$inferSelect)[]): P
   const sub = new Map(subs.map((s) => [s.parentId, s]));
   const com = new Map(coms.map((c) => [c.itemId, Number(c.n)]));
   const fil = new Map(fils.map((f) => [f.itemId, Number(f.n)]));
+  const tagRows = await db.select().from(itemTags).where(inArray(itemTags.itemId, ids));
+  const tagsOf = new Map<number, number[]>();
+  for (const t of tagRows) tagsOf.set(t.itemId, [...(tagsOf.get(t.itemId) ?? []), t.tagId]);
   return rows.map((r) => ({
     id: r.id, categoryId: r.categoryId, parentId: r.parentId, title: r.title,
     hasDescription: !!r.description?.trim(), position: r.position, dueDate: r.dueDate,
     dueTime: r.dueDate ? r.dueTime : null, recurrence: r.recurrence,
     done: !!r.doneAt, doneAt: r.doneAt?.toISOString() ?? null,
     subOpen: Number(sub.get(r.id)?.open ?? 0), subTotal: Number(sub.get(r.id)?.total ?? 0),
-    commentCount: com.get(r.id) ?? 0, fileCount: fil.get(r.id) ?? 0,
+    commentCount: com.get(r.id) ?? 0, fileCount: fil.get(r.id) ?? 0, tags: tagsOf.get(r.id) ?? [],
   }));
 }
 

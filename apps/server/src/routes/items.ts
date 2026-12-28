@@ -1,12 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { and, asc, desc, eq, gt, inArray, ne, isNotNull, isNull, like, lte, or, sql } from 'drizzle-orm';
 import {
-  completeSchema, itemInput, itemPatch, moveItemSchema, orderSchema,
-  type ItemDetail, type ItemField, type ItemHit, type TreeNode,
+  completeSchema, itemInput, itemPatch, moveItemSchema, orderSchema, tagInput, tagPatch,
+  type ItemDetail, type Tag, type TagColor, type ItemField, type ItemHit, type TreeNode,
 } from '@dohub/shared';
 import type { AppContext } from '../app.js';
 import type { DbOrTx } from '../db/client.js';
-import { categories, categoryFields, files, itemValues, items } from '../db/schema.js';
+import { categories, categoryFields, files, itemTags, itemValues, items, tags } from '../db/schema.js';
 import { requireUser } from '../lib/auth.js';
 import { ApiError, badInput, notFound } from '../lib/errors.js';
 import { clock } from '../lib/clock.js';
@@ -142,6 +142,65 @@ export async function itemRoutes(app: FastifyInstance, { db }: AppContext) {
     return { items: await withPaths(db, user.id, rows) };
   });
 
+  /* ---- Tags: one's own, the same in every list ---- */
+
+  const ownTag = async (userId: number, id: number) => {
+    const [t] = await db.select().from(tags).where(and(eq(tags.id, id), eq(tags.userId, userId)));
+    if (!t) throw notFound();
+    return t;
+  };
+  const taken = (e: unknown) => (e as { code?: string; cause?: { code?: string } }).code === 'ER_DUP_ENTRY' || (e as { cause?: { code?: string } }).cause?.code === 'ER_DUP_ENTRY';
+
+  /** Every tag, by name, with how many open items have it. */
+  app.get('/tags', async (req): Promise<{ tags: Tag[] }> => {
+    const user = requireUser(req);
+    const rows = await db.select({ id: tags.id, name: tags.name, color: tags.color, open: sql<number>`count(${items.id})` })
+      .from(tags)
+      .leftJoin(itemTags, eq(itemTags.tagId, tags.id))
+      .leftJoin(items, and(eq(items.id, itemTags.itemId), isNull(items.doneAt)))
+      .where(eq(tags.userId, user.id)).groupBy(tags.id).orderBy(asc(tags.name));
+    return { tags: rows.map((r) => ({ ...r, color: r.color as TagColor, open: Number(r.open) })) };
+  });
+
+  app.post('/tags', async (req) => {
+    const user = requireUser(req);
+    const input = tagInput.parse(req.body);
+    try {
+      const [res] = await db.insert(tags).values({ userId: user.id, name: input.name, color: input.color ?? 'gray' });
+      return { tag: { id: res.insertId, name: input.name, color: input.color ?? 'gray', open: 0 } };
+    } catch (e) { if (taken(e)) throw new ApiError(409, 'tag_exists'); throw e; }
+  });
+
+  app.patch<{ Params: { id: string } }>('/tags/:id', async (req) => {
+    const user = requireUser(req);
+    const t = await ownTag(user.id, Number(req.params.id));
+    const input = tagPatch.parse(req.body);
+    try { if (Object.keys(input).length) await db.update(tags).set(input).where(eq(tags.id, t.id)); }
+    catch (e) { if (taken(e)) throw new ApiError(409, 'tag_exists'); throw e; }
+    return { ok: true };
+  });
+
+  /** Removes the tag from every item and deletes it. */
+  app.delete<{ Params: { id: string } }>('/tags/:id', async (req) => {
+    const user = requireUser(req);
+    const t = await ownTag(user.id, Number(req.params.id));
+    await db.transaction(async (tx) => {
+      await tx.delete(itemTags).where(eq(itemTags.tagId, t.id));
+      await tx.delete(tags).where(eq(tags.id, t.id));
+    });
+    return { ok: true };
+  });
+
+  /** Items with a tag, from every list (open ones; done=1 for done ones too), with where they live. */
+  app.get<{ Params: { id: string }; Querystring: { done?: string } }>('/tags/:id/items', async (req) => {
+    const user = requireUser(req);
+    const t = await ownTag(user.id, Number(req.params.id));
+    const rows = await db.select({ it: items }).from(items).innerJoin(itemTags, and(eq(itemTags.itemId, items.id), eq(itemTags.tagId, t.id)))
+      .where(and(eq(items.userId, user.id), req.query.done === '1' ? undefined : isNull(items.doneAt)))
+      .orderBy(sql`${items.doneAt} is not null`, sql`${items.dueDate} is null`, asc(items.dueDate), desc(items.updatedAt)).limit(500);
+    return { items: await withPaths(db, user.id, rows.map((r) => r.it)) };
+  });
+
   app.get<{ Params: { id: string } }>('/items/:id', async (req): Promise<{ item: ItemDetail }> => {
     const user = requireUser(req);
     const it = await ownItem(db, user.id, Number(req.params.id));
@@ -216,7 +275,7 @@ export async function itemRoutes(app: FastifyInstance, { db }: AppContext) {
   app.patch<{ Params: { id: string } }>('/items/:id', async (req) => {
     const user = requireUser(req);
     const it = await ownItem(db, user.id, Number(req.params.id));
-    const { values, ...rest } = itemPatch.parse(req.body);
+    const { values, tags: tagIds, ...rest } = itemPatch.parse(req.body);
     // No date, no time; a new date without a time keeps the old time.
     if (rest.dueDate === null) Object.assign(rest, { dueTime: null, recurrence: null });
     if (rest.dueTime && !(rest.dueDate ?? it.dueDate)) throw badInput();
@@ -234,6 +293,13 @@ export async function itemRoutes(app: FastifyInstance, { db }: AppContext) {
           else await tx.insert(itemValues).values({ itemId: it.id, fieldId: fid, value: v }).onDuplicateKeyUpdate({ set: { value: v } });
         }
         if (!Object.keys(rest).length) await tx.update(items).set({ updatedAt: clock.now() }).where(eq(items.id, it.id));
+      }
+      if (tagIds) {
+        const wanted = [...new Set(tagIds)];
+        const owned = wanted.length ? await tx.select({ id: tags.id }).from(tags).where(and(eq(tags.userId, user.id), inArray(tags.id, wanted))) : [];
+        if (owned.length !== wanted.length) throw badInput();
+        await tx.delete(itemTags).where(eq(itemTags.itemId, it.id));
+        if (wanted.length) await tx.insert(itemTags).values(wanted.map((tagId) => ({ itemId: it.id, tagId })));
       }
     });
     return { ok: true };

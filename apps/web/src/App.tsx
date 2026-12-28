@@ -14,6 +14,7 @@ import DatedPage from './pages/DatedPage';
 import SearchPage from './pages/SearchPage';
 import SettingsPage from './pages/SettingsPage';
 import PairPage from './pages/PairPage';
+import TagPage from './pages/TagPage';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const { t } = useTranslation();
@@ -83,6 +84,7 @@ function Shell() {
           <Route path="/pair" element={<PairPage />} />
           <Route path="/c/:id" element={<ListPage />} />
           <Route path="/i/:id" element={<ItemPage />} />
+          <Route path="/t/:id" element={<TagPage />} />
           <Route path="*" element={<Navigate to="/inbox" replace />} />
         </Routes>
       </div>

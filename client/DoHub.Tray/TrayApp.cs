@@ -159,13 +159,16 @@ internal sealed class TrayApp : ApplicationContext
             _importing = true;
             var j = _settings.Jira;
             using var jira = new JiraClient(j.Server, j.Token, j.Email);
-            var run = await new JiraImporter(_dohub, jira).RunAsync(j.Feeds);
+            var run = await new JiraImporter(_dohub, jira).RunAsync(j.Feeds, j.GoneTag);
             var text = run.Created > 0 ? $"{run.Created} new ticket(s)" : $"nothing new ({run.Found} open)";
+            if (run.Tagged > 0) text += $", {run.Tagged} gone from Jira";
+            if (run.Untagged > 0) text += $", {run.Untagged} back in Jira";
+            if (run.GoneSkipped != null) text += $" (gone check skipped: {run.GoneSkipped})";
             if (run.Errors.Count > 0) text += $", {run.Errors.Count} problem(s): {run.Errors[0]}";
             _settings.LastImport = DateTimeOffset.Now;
             _settings.LastImportResult = text;
             _settings.Save();
-            if (run.Created > 0 || run.Errors.Count > 0) Log.Write($"Jira: {text}");
+            if (run.Created > 0 || run.Errors.Count > 0 || run.Tagged > 0 || run.Untagged > 0) Log.Write($"Jira: {text}");
             foreach (var e in run.Errors.Skip(1)) Log.Write($"Jira: {e}");
             if (run.Created > 0)
             {
