@@ -10,6 +10,7 @@ import { menuHandlers, openMenu, type MenuItem } from './ContextMenu';
 import { confirmDialog, pickIcon, prompt } from './Dialogs';
 import { openCategorySettings } from './CategorySettings';
 import { useSession } from '../lib/session';
+import { SearchField } from './HubSearch';
 import { Icon } from './Icon';
 import { tagMenu, useTags } from './Tags';
 
@@ -119,7 +120,6 @@ export function Sidebar({ onNavigate, onQuickAdd }: { onNavigate: () => void; on
   const nav = useNavigate();
   const exp = useExpanded();
   const { me, logout } = useSession();
-  const [q, setQ] = useState('');
   const [inboxOver, setInboxOver] = useState(false);
   const [rootOver, setRootOver] = useState(false);
   const [dated, setDated] = useState<{ today: number } | null>(null);
@@ -167,10 +167,7 @@ export function Sidebar({ onNavigate, onQuickAdd }: { onNavigate: () => void; on
 
       <button className="add-task" onClick={onQuickAdd}><Icon name="plus-circle" size={18} />{t('nav.add')}</button>
 
-      <form className="side-search" onSubmit={(e) => { e.preventDefault(); if (q.trim()) { nav(`/search?q=${encodeURIComponent(q.trim())}`); onNavigate(); } }}>
-        <Icon name="search" size={15} />
-        <input type="search" placeholder={t('nav.search')} value={q} onChange={(e) => setQ(e.target.value)} />
-      </form>
+      <SearchField placeholder={t('nav.search')} />
 
       <ul className="side-nav">
         <li>

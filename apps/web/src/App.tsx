@@ -7,6 +7,8 @@ import { Sidebar } from './components/Sidebar';
 import { ContextMenuHost } from './components/ContextMenu';
 import { openAddDialog } from './components/AddDialog';
 import { Icon } from './components/Icon';
+import { SearchButton } from './components/HubSearch';
+import { DoSearch } from './components/DoSearch';
 import { useBackgroundSync } from './lib/background';
 import ListPage from './pages/ListPage';
 import ItemPage from './pages/ItemPage';
@@ -72,8 +74,12 @@ function Shell() {
       <div className="content">
         <div className="mobile-bar">
           <button className="icon-btn" aria-label="Menu" onClick={() => setDrawer(true)}><Icon name="menu" size={20} /></button>
+          <a href="https://foapps.com/" className="brand-switch" data-foapps-switcher="" aria-haspopup="menu" title="Switch app">
+            <strong>doHub</strong><svg className="chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
+          </a>
           <span className="grow" />
           <button className="icon-btn" aria-label="Add item" onClick={() => void quickAdd()}><Icon name="plus" size={20} /></button>
+          <SearchButton label="Search" />
         </div>
         <Routes>
           <Route path="/inbox" element={<ListPage inbox />} />
@@ -89,6 +95,7 @@ function Shell() {
         </Routes>
       </div>
       <ContextMenuHost />
+      <DoSearch />
       <Toast />
     </div>
   );

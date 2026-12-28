@@ -140,9 +140,6 @@ select { width: auto; }
   padding: 7px 8px; border-radius: 8px; cursor: pointer; text-align: left;
 }
 .add-task:hover { background: var(--hover); }
-.side-search { display: flex; align-items: center; gap: 8px; padding: 0 8px; color: var(--muted); border-radius: 8px; }
-.side-search input { border: 0; background: transparent; padding: 7px 0; }
-.side-search input:focus { outline: none; }
 .side-search:focus-within { background: var(--panel); box-shadow: 0 0 0 1px var(--border); }
 .side-nav, .cat-tree { list-style: none; margin: 0; padding: 0; }
 .side-nav a, .cat-link {
