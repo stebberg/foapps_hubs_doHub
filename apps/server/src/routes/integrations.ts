@@ -1,18 +1,17 @@
 import type { FastifyInstance } from 'fastify';
 import { timingSafeEqual } from 'node:crypto';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
-import { notifySchema, pushoverSchema, todoistConnectSchema, todoistSettingsSchema, type Integrations, type TodoistDirection } from '@dohub/shared';
+import { notifySchema, todoistConnectSchema, todoistSettingsSchema, type Integrations, type TodoistDirection } from '@dohub/shared';
 import type { AppContext } from '../app.js';
 import { categories, comments, items, tdDeletes, users } from '../db/schema.js';
 import { requireUser, type User } from '../lib/auth.js';
 import { ApiError } from '../lib/errors.js';
 import { config } from '../config.js';
 import { clock } from '../lib/clock.js';
-import { seal, unseal } from '../lib/secrets.js';
+import { seal } from '../lib/secrets.js';
 import { DEFAULT_TZ } from '../lib/time.js';
 import { todoistSync, TodoistError, type Fetch } from '../lib/todoist.js';
 import { kickSync, pendingCount, syncUser } from '../lib/sync.js';
-import { sendPushover, validatePushover } from '../lib/pushover.js';
 import { notifyUser } from '../lib/notify.js';
 
 const syncing = (u: User) => !!u.tdLockUntil && u.tdLockUntil.getTime() > clock.now().getTime();
@@ -25,7 +24,7 @@ async function integrations(app: AppContext, userId: number): Promise<Integratio
       status: u!.tdStatus, direction: u!.tdDirection as TodoistDirection, lastSyncAt: u!.tdLastSyncAt?.toISOString() ?? null, lastError: u!.tdLastError,
       pending: u!.tdStatus === 'off' || u!.tdDirection === 'from' ? 0 : await pendingCount(app.db, userId), syncing: syncing(u!),
     },
-    pushover: { configured: !!u!.poUser && !!u!.poToken, morning: u!.notifyMorning, due: u!.notifyDue, before: u!.notifyBefore },
+    notify: { morning: u!.notifyMorning, due: u!.notifyDue, before: u!.notifyBefore },
   };
 }
 
@@ -36,7 +35,7 @@ const secretOk = (given: unknown) => {
   return a.length === b.length && timingSafeEqual(a, b);
 };
 
-/** Todoist two-way sync, Pushover notifications, and the every-minute cron tick that drives both. */
+/** Todoist two-way sync, notifications (sent through foapps.com), and the every-minute cron tick that drives both. */
 export async function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
   const { db } = ctx;
   const fetcher: Fetch = ctx.fetch ?? ((url, init) => fetch(url, init));
@@ -99,33 +98,6 @@ export async function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
     return { applied: r.applied, status: r.error ? 'error' : 'ok' };
   });
 
-  app.put('/integrations/pushover', async (req) => {
-    const user = requireUser(req);
-    const { user: key, token } = pushoverSchema.parse(req.body);
-    const v = await validatePushover(fetcher, token, key);
-    if (!v.ok) throw new ApiError(400, 'pushover_keys');
-    await db.update(users).set({ poUser: seal(key), poToken: seal(token) }).where(eq(users.id, user.id));
-    return integrations(ctx, user.id);
-  });
-
-  app.delete('/integrations/pushover', async (req) => {
-    const user = requireUser(req);
-    await db.update(users).set({ poUser: null, poToken: null }).where(eq(users.id, user.id));
-    return integrations(ctx, user.id);
-  });
-
-  app.post('/integrations/pushover/test', {
-    config: { rateLimit: { max: 10, timeWindow: '1 hour', keyGenerator: (req) => String(req.user?.id ?? req.ip) } },
-  }, async (req) => {
-    const user = requireUser(req);
-    const token = unseal(user.poToken);
-    const key = unseal(user.poUser);
-    if (!token || !key) throw new ApiError(400, 'pushover_keys');
-    const r = await sendPushover(fetcher, token, key, { title: 'doHub', message: 'Notifications work. ✓', url: `${config.appUrl}/today`, urlTitle: 'Open Today' });
-    if (!r.ok) throw new ApiError(502, 'pushover_failed');
-    return { ok: true };
-  });
-
   app.patch('/integrations/notify', async (req) => {
     const user = requireUser(req);
     const input = notifySchema.parse(req.body);
@@ -152,10 +124,11 @@ export async function integrationRoutes(app: FastifyInstance, ctx: AppContext) {
       if (r.ran) out.synced++;
       if ('error' in r && r.error) out.errors++;
     }
-    // With the foapps app, anyone may have a phone to notify (foapps.com knows); else only those with Pushover.
-    const withPush = await db.select().from(users)
-      .where(config.hubSecret ? eq(users.blocked, false) : and(sql`${users.poUser} IS NOT NULL`, eq(users.blocked, false)));
-    for (const u of withPush) out.notified += await notifyUser(db, u, fetcher, clock.now()).catch(() => 0);
+    // foapps.com knows how each person wants to be reached (and does nothing when they can't be).
+    if (config.hubSecret) {
+      const everyone = await db.select().from(users).where(eq(users.blocked, false));
+      for (const u of everyone) out.notified += await notifyUser(db, u, fetcher, clock.now()).catch(() => 0);
+    }
     return out;
   });
 

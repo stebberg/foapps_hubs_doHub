@@ -3,8 +3,7 @@ import type { Db } from '../db/client.js';
 import { items, users } from '../db/schema.js';
 import { config } from '../config.js';
 import { unseal } from './secrets.js';
-import { sendPushover, type PushoverMessage } from './pushover.js';
-import { notifyApp, type AppNotification } from './foappsPush.js';
+import { importPushover, notifyApp, type AppNotification } from './foappsPush.js';
 import { DEFAULT_TZ, localParts, toUtc } from './time.js';
 import type { Fetch } from './todoist.js';
 
@@ -16,20 +15,17 @@ const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.sl
 /**
  * Runs every minute (cron): the morning summary once a day, and a reminder when an item with a time is due
  * (or `notify_before` minutes earlier). Reminders older than two hours are skipped, so a pause never floods the phone.
- * Sent with Pushover (when set up) and to the foapps iPhone app (when the person has it).
+ * Sent through foapps.com, the ways the person chose there for doHub (the foapps app, e-mail, Pushover).
  */
 export async function notifyUser(db: Db, user: User, fetcher: Fetch, now: Date): Promise<number> {
-  const token = unseal(user.poToken);
-  const key = unseal(user.poUser);
-  const app = !!config.hubSecret;
-  if ((!token || !key) && !app) return 0;
-  const send = async (m: PushoverMessage, n: AppNotification) => {
-    const [po, phone] = await Promise.all([
-      token && key ? sendPushover(fetcher, token, key, m).then((r) => r.ok) : false,
-      app ? notifyApp({ foappsUrl: config.foappsUrl, hubSecret: config.hubSecret, hub: 'do', fetcher }, user.accountId, n) : false,
-    ]);
-    return po || phone;
-  };
+  if (!config.hubSecret) return 0;
+  const foapps = { foappsUrl: config.foappsUrl, hubSecret: config.hubSecret, hub: 'do', fetcher };
+  // Pushover keys from before notifications moved to foapps.com: handed over once, then forgotten here.
+  const token = unseal(user.poToken), key = unseal(user.poUser);
+  if (token && key && await importPushover(foapps, user.accountId, key, token)) {
+    await db.update(users).set({ poUser: null, poToken: null }).where(eq(users.id, user.id));
+  }
+  const send = (n: AppNotification) => notifyApp(foapps, user.accountId, n);
   const tz = user.timezone ?? DEFAULT_TZ;
   const { date: today, time } = localParts(now, tz);
   let sent = 0;
@@ -48,8 +44,7 @@ export async function notifyUser(db: Db, user: User, fetcher: Fetch, now: Date):
         if (due.length > 12) lines.push(`… and ${due.length - 12} more`);
         const title = `Today: ${due.length} item${due.length === 1 ? '' : 's'}${overdue ? ` (${overdue} overdue)` : ''}`;
         const message = lines.join('\n');
-        if (await send({ title, message, url: `${config.appUrl}/today`, urlTitle: 'Open Today' },
-          { title, body: message, path: '/today', collapseId: 'morning' })) sent++;
+        if (await send({ title, body: message, path: '/today', collapseId: 'morning' })) sent++;
       }
     }
   }
@@ -65,8 +60,7 @@ export async function notifyUser(db: Db, user: User, fetcher: Fetch, now: Date):
       if (late < 0 || late > 2 * 3600_000) continue;
       await db.update(items).set({ remindedFor: when }).where(eq(items.id, it.id));
       const message = `Due ${it.dueDate === today ? 'today' : it.dueDate} at ${it.dueTime}${it.recurrence ? ` · ${it.recurrence}` : ''}`;
-      if (await send({ title: it.title, message, url: `${config.appUrl}/i/${it.id}` },
-        { title: it.title, body: message, path: `/i/${it.id}`, collapseId: `item-${it.id}` })) sent++;
+      if (await send({ title: it.title, body: message, path: `/i/${it.id}`, collapseId: `item-${it.id}` })) sent++;
     }
   }
   return sent;

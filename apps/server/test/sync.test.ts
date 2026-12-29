@@ -1,11 +1,12 @@
 import { config } from '../src/config.js';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { eq } from 'drizzle-orm';
+import { desc, eq } from 'drizzle-orm';
 import { setup, loggedIn } from './helpers.js';
 import { FakeTodoist } from './fakeTodoist.js';
 import { setAutoSync } from '../src/lib/sync.js';
 import { users } from '../src/db/schema.js';
 import { clock } from '../src/lib/clock.js';
+import { seal } from '../src/lib/secrets.js';
 
 let ctx: Awaited<ReturnType<typeof setup>>;
 let td: FakeTodoist;
@@ -248,11 +249,13 @@ describe('one-way sync', () => {
   });
 });
 
-describe('cron and Pushover', () => {
-  it('needs the secret, syncs, and sends reminders and the morning summary once', async () => {
+describe('cron and notifications', () => {
+  it('needs the secret, syncs, and sends reminders and the morning summary once, through foapps.com', async () => {
     const c = await person();
     expect((await ctx.app.inject({ method: 'POST', url: '/api/cron/tick' })).statusCode).toBe(404);
-    expect((await c.put('/api/integrations/pushover', { user: 'u'.repeat(30), token: 'a'.repeat(30) })).status).toBe(200);
+    // Pushover keys kept from before: handed to foapps.com on the next tick, then forgotten here.
+    const [me] = await ctx.db.select().from(users).orderBy(desc(users.id)).limit(1);
+    await ctx.db.update(users).set({ poUser: seal('u'.repeat(30)), poToken: seal('a'.repeat(30)) }).where(eq(users.id, me!.id));
     await c.patch('/api/me', { timezone: 'Europe/Stockholm' });
     await c.patch('/api/integrations/notify', { morning: '07:30', due: true, before: 0 });
 
@@ -262,30 +265,30 @@ describe('cron and Pushover', () => {
     await c.post('/api/items', { title: 'Later today', dueDate: '2026-12-09', dueTime: '15:00' });
     await c.post('/api/items', { title: 'Overdue thing', dueDate: '2026-12-01' });
 
-    const tick = () => ctx.app.inject({ method: 'POST', url: '/api/cron/tick', headers: { 'x-cron-secret': 'test-cron-secret' } });
-    config.hubSecret = 'hub-secret-for-tests';
-    try {
-      expect((await tick()).statusCode).toBe(200);
-    } finally {
-      config.hubSecret = '';
-    }
-    // The foapps iPhone app gets the same, through foapps.com.
-    expect(td.app.map((n) => n.title)).toEqual(expect.arrayContaining(['Standup', expect.stringMatching(/^Today: 3 items/)]));
-    expect(td.app.find((n) => n.title === 'Standup')).toMatchObject({ hub: 'do', path: expect.stringMatching(/^\/i\/\d+$/), collapseId: expect.stringMatching(/^item-/) });
-    expect(td.app.find((n) => n.title.startsWith('Today'))).toMatchObject({ path: '/today', collapseId: 'morning' });
-    const titles = td.pushover.map((m) => m.title);
+    const tick = async () => {
+      config.hubSecret = 'hub-secret-for-tests';
+      try { return await ctx.app.inject({ method: 'POST', url: '/api/cron/tick', headers: { 'x-cron-secret': 'test-cron-secret' } }); }
+      finally { config.hubSecret = ''; }
+    };
+    expect((await tick()).statusCode).toBe(200);
+    expect(td.pushoverImports).toEqual([{ accountId: me!.accountId, hub: 'do', userKey: 'u'.repeat(30), appToken: 'a'.repeat(30) }]);
+    expect((await ctx.db.select().from(users).where(eq(users.id, me!.id)))[0]!.poUser).toBeNull();
+    const titles = td.app.map((n) => n.title);
     expect(titles).toContain('Standup');
     expect(titles).not.toContain('Later today');
-    const summary = td.pushover.find((m) => m.title.startsWith('Today: 3 items'));
-    expect(summary?.message).toContain('08:00 Standup');
+    expect(td.app.find((n) => n.title === 'Standup')).toMatchObject({ hub: 'do', path: expect.stringMatching(/^\/i\/\d+$/), collapseId: expect.stringMatching(/^item-/) });
+    const summary = td.app.find((n) => n.title.startsWith('Today: 3 items'));
+    expect(summary).toMatchObject({ path: '/today', collapseId: 'morning' });
+    expect(summary?.body).toContain('08:00 Standup');
     expect(summary?.title).toContain('1 overdue');
 
-    const count = td.pushover.length;
+    const count = td.app.length;
     await tick();
-    expect(td.pushover.length).toBe(count);
+    expect(td.app.length).toBe(count);
+    expect(td.pushoverImports).toHaveLength(1);
     clock.advance(7 * 3600_000); // 15:00
     await tick();
-    expect(td.pushover.map((m) => m.title)).toContain('Later today');
-    expect((await c.post('/api/integrations/pushover/test')).status).toBe(200);
+    expect(td.app.map((m) => m.title)).toContain('Later today');
+    expect((await c.post('/api/integrations/pushover/test')).status).toBe(404);
   });
 });

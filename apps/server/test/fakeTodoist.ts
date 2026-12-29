@@ -15,7 +15,8 @@ export class FakeTodoist {
   items = new Map<string, Obj>();
   notes = new Map<string, Obj>();
   commandsSeen: { type: string; args: any }[] = [];
-  pushover: { title: string; message: string; url?: string }[] = [];
+  /** Pushover keys handed over to foapps.com. */
+  pushoverImports: unknown[] = [];
   /** Asked of foapps.com for the foapps iPhone app. */
   app: { accountId: number; hub: string; title: string; body: string; path: string; collapseId?: string }[] = [];
   fail: 'none' | 'down' = 'none';
@@ -52,9 +53,9 @@ export class FakeTodoist {
       this.app.push(JSON.parse(String(init.body)));
       return Response.json({ sent: 1 });
     }
-    if (url.startsWith('https://api.pushover.net/')) {
-      if (url.endsWith('/messages.json')) this.pushover.push({ title: form.get('title')!, message: form.get('message')!, url: form.get('url') ?? undefined });
-      return Response.json({ status: 1 });
+    if (url.endsWith('/api/hub/pushover-import')) {
+      this.pushoverImports.push(JSON.parse(String(init.body)));
+      return Response.json({ ok: true });
     }
     if (url !== SYNC_URL) return new Response('not found', { status: 404 });
     if ((init.headers as Record<string, string>).authorization !== `Bearer ${this.token}`) return new Response('no', { status: 401 });

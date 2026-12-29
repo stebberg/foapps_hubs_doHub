@@ -201,10 +201,6 @@ export const TODOIST_DIRECTIONS = ['both', 'from', 'to'] as const;
 export type TodoistDirection = (typeof TODOIST_DIRECTIONS)[number];
 export const todoistConnectSchema = z.object({ token: z.string().trim().min(10).max(200), direction: z.enum(TODOIST_DIRECTIONS).optional() });
 export const todoistSettingsSchema = z.object({ direction: z.enum(TODOIST_DIRECTIONS) });
-export const pushoverSchema = z.object({
-  user: z.string().trim().regex(/^[A-Za-z0-9]{20,40}$/),
-  token: z.string().trim().regex(/^[A-Za-z0-9]{20,40}$/),
-});
 export const notifySchema = z.object({
   /** Daily summary at this local time, or null for none. */
   morning: timeOfDay.nullable().optional(),
@@ -226,7 +222,8 @@ export interface Integrations {
     pending: number;
     syncing: boolean;
   };
-  pushover: { configured: boolean; morning: string | null; due: boolean; before: number };
+  /** When doHub notifies; how (app, e-mail, Pushover) is chosen on foapps.com. */
+  notify: { morning: string | null; due: boolean; before: number };
 }
 
 /* ---- Notes: quick plain text, turned into a task when needed ---- */

@@ -124,60 +124,33 @@ function TodoistCard({ s, set }: { s: Integrations; set: (v: Integrations) => vo
   );
 }
 
-function PushoverCard({ s, set }: { s: Integrations; set: (v: Integrations) => void }) {
-  const [user, setUser] = useState('');
-  const [token, setToken] = useState('');
-  const [morning, setMorning] = useState(s.pushover.morning ?? '');
+function NotifyCard({ s, set }: { s: Integrations; set: (v: Integrations) => void }) {
+  const [morning, setMorning] = useState(s.notify.morning ?? '');
   const a = useAction();
-  const po = s.pushover;
+  const n = s.notify;
   const save = (patch: Record<string, unknown>) => a.go(async () => set(await api.patch<Integrations>('/integrations/notify', patch)));
   return (
     <section className="card stack">
       <h2>Notifications</h2>
       <p className="muted small">
-        Sent to the foapps app on your iPhone (allow notifications there), and with Pushover if you set it up below.
+        When doHub tells you something. How it reaches you (the foapps app, e-mail or Pushover) is chosen for all
+        hubs in <a href="https://foapps.com/settings#notifications">foapps Settings → Notifications</a>.
         Times are in {s.timezone}.
       </p>
       <label className="row wrap">
-        <input type="checkbox" checked={!!po.morning} onChange={(e) => { const v = e.target.checked ? morning || '07:30' : null; setMorning(v ?? ''); void save({ morning: v }); }} />
+        <input type="checkbox" checked={!!n.morning} onChange={(e) => { const v = e.target.checked ? morning || '07:30' : null; setMorning(v ?? ''); void save({ morning: v }); }} />
         <span>A summary of the day at</span>
-        <input type="time" value={morning} disabled={!po.morning} onChange={(e) => setMorning(e.target.value)}
-          onBlur={() => { if (po.morning && morning && morning !== po.morning) void save({ morning }); }} />
+        <input type="time" value={morning} disabled={!n.morning} onChange={(e) => setMorning(e.target.value)}
+          onBlur={() => { if (n.morning && morning && morning !== n.morning) void save({ morning }); }} />
       </label>
       <label className="row wrap">
-        <input type="checkbox" checked={po.due} onChange={(e) => void save({ due: e.target.checked })} />
+        <input type="checkbox" checked={n.due} onChange={(e) => void save({ due: e.target.checked })} />
         <span>A reminder when an item with a time is due,</span>
-        <select value={po.before} disabled={!po.due} onChange={(e) => void save({ before: Number(e.target.value) })}>
+        <select value={n.before} disabled={!n.due} onChange={(e) => void save({ before: Number(e.target.value) })}>
           {[[0, 'at the time'], [5, '5 minutes before'], [10, '10 minutes before'], [15, '15 minutes before'], [30, '30 minutes before'], [60, '1 hour before']]
             .map(([v, l]) => <option key={v} value={v}>{l}</option>)}
         </select>
       </label>
-      <h3>Pushover</h3>
-      {po.configured ? (
-        <>
-          <p><span className="success">Pushover is set up.</span></p>
-          <div className="row wrap">
-            <button className="btn secondary" disabled={a.busy} onClick={() => void a.go(async () => { await api.post('/integrations/pushover/test'); toast('Sent – check your phone'); })}>Send a test</button>
-            <button className="btn danger" disabled={a.busy} onClick={async () => { const r = await a.go(() => api.del<Integrations>('/integrations/pushover')); if (r) set(r); }}>Remove keys</button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p className="muted small">
-            For notifications on a phone without the foapps app. On pushover.net, copy <strong>your user key</strong>, and
-            create an application (name it doHub) to get its <strong>API token</strong>. Both are stored encrypted.
-          </p>
-          <form className="stack" onSubmit={async (e) => {
-            e.preventDefault();
-            const r = await a.go(() => api.put<Integrations>('/integrations/pushover', { user: user.trim(), token: token.trim() }));
-            if (r) { set(r); setUser(''); setToken(''); }
-          }}>
-            <input placeholder="Your user key" autoComplete="off" value={user} onChange={(e) => setUser(e.target.value)} />
-            <input type="password" placeholder="Application API token" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-            <div><button className="btn" disabled={a.busy || user.trim().length < 20 || token.trim().length < 20}>Save</button></div>
-          </form>
-        </>
-      )}
       {a.error && <p className="error">{a.error}</p>}
     </section>
   );
@@ -237,7 +210,7 @@ export default function SettingsPage() {
       </section>
 
       {state ? <TodoistCard s={state} set={setState} /> : <section className="card muted">…</section>}
-      {state && <PushoverCard s={state} set={setState} />}
+      {state && <NotifyCard s={state} set={setState} />}
       <WindowsCard />
     </main>
   );
