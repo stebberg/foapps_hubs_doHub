@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import type { Category, NoteDetail, NoteRow } from '@dohub/shared';
+import { NOTE_MARKS, type Category, type NoteDetail, type NoteMark, type NoteRow } from '@dohub/shared';
 import { api, ApiError } from '../lib/api';
 import { changed, run, toast, useLoad } from '../lib/data';
 import { FileGrid, uploadAll } from '../components/Files';
 import { TagChips, pickTags, useTags } from '../components/Tags';
 import { confirmDialog, Modal, openDialog } from '../components/Dialogs';
 import { Icon } from '../components/Icon';
+import { menuHandlers, type MenuItem } from '../components/ContextMenu';
 
 type SaveState = 'saved' | 'saving' | 'retry';
 
@@ -85,6 +86,14 @@ function when(iso: string) {
   return sameYear ? `${day} ${time}` : day;
 }
 
+/** Left in the row, over both lines: its mark, or a quiet grey note. */
+function MarkIcon({ mark }: { mark: NoteMark | null }) {
+  const m = mark ? NOTE_MARKS.find((x) => x.key === mark) : undefined;
+  return m
+    ? <span className="note-mark" title={m.label} aria-label={m.label}>{m.emoji}</span>
+    : <span className="note-mark none" aria-hidden="true"><Icon name="note" size={17} /></span>;
+}
+
 const firstLine = (text: string) => text.trim().split('\n')[0]!.trim();
 
 /** Quick notes: a list on the left, the text on the right, always saving. */
@@ -154,6 +163,24 @@ export default function NotesPage() {
     if (session?.id && ids.includes(session.id)) nav('/notes');
   };
 
+  const setMark = async (ids: number[], mark: NoteMark | null) => {
+    if (await run(() => api.post('/notes/mark', { ids, mark }))) changed();
+  };
+
+  /** Right-click (long press on a phone): the marks, for this note or for all picked when it is one of them. */
+  const rowMenu = (id: number): MenuItem[] => {
+    const ids = selected.has(id) && selected.size > 1 ? [...selected] : [id];
+    const marks = new Set(rows.filter((r) => ids.includes(r.id)).map((r) => r.mark));
+    const only = marks.size === 1 ? [...marks][0] : undefined;
+    return [
+      ...NOTE_MARKS.map((m) => ({ label: `${m.emoji}  ${m.label}${only === m.key ? '  ✓' : ''}`, onClick: () => void setMark(ids, m.key) })),
+      { label: '', separator: true },
+      { label: 'No mark', disabled: only === null, onClick: () => void setMark(ids, null) },
+      { label: '', separator: true },
+      { label: ids.length > 1 ? `Delete ${ids.length} notes` : 'Delete', danger: true, onClick: () => void remove(ids) },
+    ];
+  };
+
   const click = (e: React.MouseEvent, id: number) => {
     if (e.metaKey || e.ctrlKey) {
       e.preventDefault();
@@ -190,11 +217,12 @@ export default function NotesPage() {
         <ul className="note-rows" tabIndex={0} onKeyDown={(e) => {
           if ((e.key === 'Delete' || e.key === 'Backspace') && selected.size) { e.preventDefault(); void remove([...selected]); }
         }}>
-          {draftRow && <li><span className="note-row on"><span className="note-preview">{live!.preview}</span><span className="note-when muted">Now</span></span></li>}
+          {draftRow && <li><span className="note-row on"><MarkIcon mark={null} /><span className="note-preview">{live!.preview}</span><span className="note-when muted">Now</span></span></li>}
           {shown.map((r) => (
             <li key={r.id}>
-              <Link to={`/notes/${r.id}`} onClick={(e) => click(e, r.id)}
+              <Link to={`/notes/${r.id}`} onClick={(e) => click(e, r.id)} {...menuHandlers(() => rowMenu(r.id))}
                 className={`note-row${selected.has(r.id) ? ' picked' : ''}${session?.id === r.id ? ' on' : ''}`}>
+                <MarkIcon mark={r.mark} />
                 <span className={`note-preview${r.preview ? '' : ' muted'}`}>{r.preview || 'Empty note'}</span>
                 <span className="note-meta">
                   <span className="note-when muted">{when(r.createdAt)}</span>

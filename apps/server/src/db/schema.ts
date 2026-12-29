@@ -202,6 +202,8 @@ export const notes = mysqlTable('notes', {
   id: int('id').autoincrement().primaryKey(),
   userId: int('user_id').notNull(),
   body: mediumtext('body').notNull(),
+  /** A mark from NOTE_MARKS (urgent, idea, …), set in the list. */
+  mark: varchar('mark', { length: 16 }),
   /** The task made from it. */
   itemId: int('item_id'),
   createdAt: created(),

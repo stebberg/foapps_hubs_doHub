@@ -444,13 +444,18 @@ html.in-app .main { max-width: none; }
 .notes-head h1 { flex: 1; font-size: 20px; margin: 0; }
 .notes-picked { display: flex; align-items: center; gap: 6px; margin: 0 8px 6px; padding: 6px 8px; border-radius: 8px; background: var(--hover); font-size: 13px; }
 .note-rows { list-style: none; margin: 0; padding: 0 6px 40px; overflow: auto; flex: 1; outline: none; }
-.note-row { display: flex; flex-direction: column; gap: 3px; padding: 8px 10px; border-radius: 8px; color: var(--text); cursor: pointer; user-select: none; }
+.note-row { display: grid; grid-template-columns: 24px minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-items: center; padding: 8px 10px; border-radius: 8px; color: var(--text); cursor: pointer; user-select: none; }
 .note-row:hover { background: var(--hover); text-decoration: none; }
 .note-row.on { background: color-mix(in srgb, var(--accent) 11%, var(--panel)); }
 .note-row.picked:not(.on) { background: color-mix(in srgb, var(--accent) 7%, var(--panel)); box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 60%, transparent); }
 .note-rows:focus-visible .note-row.picked { outline: 1px dashed color-mix(in srgb, var(--accent) 50%, transparent); }
-.note-preview { font-size: 13.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-.note-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.note-preview { font-size: 13.5px; line-height: 1.35; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.note-mark { grid-row: 1 / span 2; display: flex; align-items: center; justify-content: center; font-size: 19px; line-height: 1; }
+.note-mark.none { color: var(--muted); opacity: 0.55; }
+/* A hairline between the notes, from the text on (not under the marks); none next to the open one. */
+.note-rows li + li::before { content: ''; display: block; height: 1px; margin: 1px 10px 1px 44px; background: var(--border); }
+.note-rows li:has(> .note-row.on) + li::before, .note-rows li:has(> .note-row.on)::before { opacity: 0; }
+.note-meta { display: flex; align-items: center; gap: 6px; flex-wrap: nowrap; overflow: hidden; min-width: 0; font-size: 12px; }
 .note-task { display: inline-flex; color: var(--accent); }
 .note-task.done, .note-task-link.done { color: var(--muted); }
 .note-pane { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: var(--bg); }

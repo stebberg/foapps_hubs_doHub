@@ -233,6 +233,22 @@ export interface Integrations {
 
 export const noteInput = z.object({ body: z.string().max(200_000).optional() });
 export const notePatch = z.object({ body: z.string().max(200_000).optional(), tags: z.array(id).max(50).optional() });
+/** The marks a note can have (right-click in the list), most pressing first. */
+export const NOTE_MARKS = [
+  { key: 'urgent', emoji: '🔥', label: 'Urgent' },
+  { key: 'important', emoji: '❗', label: 'Important' },
+  { key: 'star', emoji: '⭐', label: 'Starred' },
+  { key: 'plan', emoji: '🗓️', label: 'Plan' },
+  { key: 'waiting', emoji: '⏳', label: 'Waiting' },
+  { key: 'question', emoji: '❓', label: 'Question' },
+  { key: 'idea', emoji: '💡', label: 'Idea' },
+  { key: 'reference', emoji: '📚', label: 'Reference' },
+  { key: 'done', emoji: '✅', label: 'Done' },
+  { key: 'someday', emoji: '💤', label: 'Someday' },
+] as const;
+export type NoteMark = (typeof NOTE_MARKS)[number]['key'];
+const noteMarkKeys = NOTE_MARKS.map((m) => m.key) as [NoteMark, ...NoteMark[]];
+export const noteMarkSchema = z.object({ ids: z.array(id).min(1).max(1000), mark: z.enum(noteMarkKeys).nullable() });
 export const noteDeleteSchema = z.object({ ids: z.array(id).min(1).max(1000) });
 export const noteTaskSchema = z.object({
   title: z.string().trim().min(1).max(500),
@@ -245,6 +261,8 @@ export interface NoteRow {
   id: number;
   /** The start of the text, on one line. */
   preview: string;
+  /** Its mark (NOTE_MARKS), or null. */
+  mark: NoteMark | null;
   createdAt: string;
   updatedAt: string;
   tags: number[];

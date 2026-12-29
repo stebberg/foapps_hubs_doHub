@@ -44,6 +44,20 @@ describe('notes', () => {
     expect(ok(await a.get(`/api/notes/${n.id}`)).note.tags).toEqual([]);
   });
 
+  it('get a mark, one or several at once, only one\'s own, and lose it again', async () => {
+    const x = ok(await a.post('/api/notes', { body: 'Deklarationen' })).note;
+    const y = ok(await a.post('/api/notes', { body: 'Semesterplan' })).note;
+    expect(x.mark).toBeNull();
+    ok(await a.post('/api/notes/mark', { ids: [x.id, y.id], mark: 'urgent' }));
+    const marks = () => a.get('/api/notes').then((r) => Object.fromEntries(r.body.notes.map((n: any) => [n.id, n.mark])));
+    expect(await marks()).toMatchObject({ [x.id]: 'urgent', [y.id]: 'urgent' });
+    expect((await a.post('/api/notes/mark', { ids: [x.id], mark: 'rainbow' })).status).toBe(400);
+    // Someone else's ids change nothing.
+    ok(await b.post('/api/notes/mark', { ids: [x.id], mark: 'idea' }));
+    ok(await a.post('/api/notes/mark', { ids: [y.id], mark: null }));
+    expect(await marks()).toMatchObject({ [x.id]: 'urgent', [y.id]: null });
+  });
+
   it('keep files, become a task with copies of them, and show the task; deleting several at once', async () => {
     const n = ok(await a.post('/api/notes', { body: 'Köp ny router\nTP-Link, inte Netgear' })).note;
     const up = await a.upload('/api/files', { noteId: String(n.id) }, [{ name: 'file', filename: 'router.png', type: 'image/png', data: png }]);

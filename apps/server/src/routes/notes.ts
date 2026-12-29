@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import fs from 'node:fs';
 import { and, desc, eq, inArray, like, sql } from 'drizzle-orm';
-import { noteDeleteSchema, noteInput, notePatch, noteTaskSchema, type NoteDetail, type NoteRow } from '@dohub/shared';
+import { noteDeleteSchema, noteInput, noteMarkSchema, notePatch, noteTaskSchema, type NoteDetail, type NoteMark, type NoteRow } from '@dohub/shared';
 import type { AppContext } from '../app.js';
 import type { DbOrTx } from '../db/client.js';
 import { files, items, noteTags, notes, tags } from '../db/schema.js';
@@ -34,7 +34,7 @@ async function toNoteRows(db: DbOrTx, rows: Note[]): Promise<NoteRow[]> {
   return rows.map((n) => {
     const t = n.itemId ? tasks.find((x) => x.id === n.itemId) : undefined;
     return {
-      id: n.id, preview: preview(n.body), createdAt: n.createdAt.toISOString(), updatedAt: n.updatedAt.toISOString(),
+      id: n.id, preview: preview(n.body), mark: (n.mark as NoteMark | null) ?? null, createdAt: n.createdAt.toISOString(), updatedAt: n.updatedAt.toISOString(),
       tags: tagRows.filter((r) => r.noteId === n.id).map((r) => r.tagId),
       files: Number(fileRows.find((f) => f.noteId === n.id)?.n ?? 0),
       task: t ? { id: t.id, title: t.title, done: !!t.doneAt } : null,
@@ -104,6 +104,14 @@ export async function noteRoutes(app: FastifyInstance, { db }: AppContext) {
     if (body !== undefined && body !== n.body) await db.update(notes).set({ body, updatedAt: clock.now() }).where(eq(notes.id, n.id));
     const [row] = await toNoteRows(db, [await ownNote(db, user.id, n.id)]);
     return { note: row };
+  });
+
+  /** Marks one or more notes (right-click in the list); null takes the mark away. */
+  app.post('/notes/mark', async (req) => {
+    const user = requireUser(req);
+    const { ids, mark } = noteMarkSchema.parse(req.body);
+    await db.update(notes).set({ mark }).where(and(eq(notes.userId, user.id), inArray(notes.id, ids)));
+    return { ok: true };
   });
 
   /** Several at once (Shift/Ctrl-click in the list). */
