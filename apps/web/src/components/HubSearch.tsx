@@ -23,8 +23,26 @@ let open = false;
 let startText = '';
 const listeners = new Set<() => void>();
 const emit = () => { for (const l of listeners) l(); };
-export function openSearch(text = '') { startText = text; open = true; emit(); }
-export function closeSearch() { open = false; emit(); }
+// iOS shows the keyboard only for a field focused during the tap itself, and the panel's field comes a moment later:
+// a hidden stand-in takes the focus at once and hands it on (Android and computers don't need it).
+let standIn: HTMLInputElement | null = null;
+const dropStandIn = () => { standIn?.remove(); standIn = null; };
+const isIos = typeof navigator !== 'undefined'
+  && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+export function openSearch(text = '') {
+  startText = text;
+  open = true;
+  if (isIos && !standIn) {
+    standIn = document.createElement('input');
+    standIn.setAttribute('aria-hidden', 'true');
+    standIn.tabIndex = -1;
+    standIn.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;border:0;padding:0;font-size:16px;';
+    document.body.appendChild(standIn);
+    standIn.focus({ preventScroll: true });
+  }
+  emit();
+}
+export function closeSearch() { open = false; dropStandIn(); emit(); }
 const useOpen = () => useSyncExternalStore((cb) => { listeners.add(cb); return () => listeners.delete(cb); }, () => open);
 
 const Glass = ({ size = 18 }: { size?: number }) => (
@@ -86,11 +104,11 @@ export function SearchPanel({ search, go, placeholder = 'Search', footer, hint }
     if (!isOpen) return;
     setQ(startText);
     setActive(0);
-    const t = setTimeout(() => input.current?.focus(), 30);
+    const t = setTimeout(() => { input.current?.focus(); dropStandIn(); }, 30);
     // The page under it doesn't scroll while it is open.
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
-    return () => { clearTimeout(t); document.body.style.overflow = prev; };
+    return () => { clearTimeout(t); dropStandIn(); document.body.style.overflow = prev; };
   }, [isOpen]);
 
   useEffect(() => {
