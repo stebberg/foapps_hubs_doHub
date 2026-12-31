@@ -190,9 +190,19 @@ select { width: auto; }
 
 .item-list { list-style: none; margin: 0; padding: 0; }
 .item-row {
-  display: flex; align-items: flex-start; gap: 10px; padding: 9px 4px; border-bottom: 1px solid var(--border);
-  cursor: pointer; position: relative;
+  border-bottom: 1px solid var(--border); cursor: pointer; position: relative; overflow: hidden; touch-action: pan-y;
 }
+.swipe-body { display: flex; align-items: flex-start; gap: 10px; padding: 9px 4px; position: relative; }
+/* Swiping: the row slides over a coloured band (right: done, left: delete) */
+.item-row.swiping { user-select: none; -webkit-user-select: none; }
+.item-row.swiping .swipe-body { background: var(--panel); }
+.item-row:not(.swiping) .swipe-body { transition: transform .18s; }
+.swipe-bg { position: absolute; inset: 0; display: flex; align-items: center; padding: 0 20px; font-weight: 700; color: #fff; }
+.swipe-bg span { display: inline-flex; align-items: center; gap: 6px; }
+.swipe-bg.right { background: color-mix(in srgb, var(--success) 55%, var(--panel)); }
+.swipe-bg.left { justify-content: flex-end; background: color-mix(in srgb, var(--danger) 45%, var(--panel)); }
+.swipe-bg.armed.right { background: var(--success); }
+.swipe-bg.armed.left { background: var(--danger); }
 .item-row:hover { background: color-mix(in srgb, var(--hover) 55%, transparent); }
 .item-main { flex: 1; min-width: 0; }
 .item-title { color: var(--text); display: block; overflow-wrap: anywhere; }

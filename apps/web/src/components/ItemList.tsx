@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import type { ItemHit, ItemRow } from '@dohub/shared';
 import { api } from '../lib/api';
@@ -42,6 +42,52 @@ export function itemMenu(it: ItemRow, nav: (to: string) => void): MenuItem[] {
   ];
 }
 
+/** How far a row must be swiped before letting go does something. */
+const SWIPE = 72;
+
+/**
+ * Swiping a row with a finger: right marks it done (or not done again), left deletes it (after asking).
+ * Only touch and pen: the mouse keeps dragging rows to move them.
+ */
+function useSwipe(onRight: () => void, onLeft: () => void) {
+  const [dx, setDx] = useState(0);
+  const drag = useRef<{ x: number; y: number; id: number; on: boolean } | null>(null);
+  const moved = useRef(false);
+  const reset = () => { drag.current = null; setDx(0); };
+  return {
+    dx,
+    handlers: {
+      onPointerDown: (e: React.PointerEvent) => {
+        if (e.pointerType === 'mouse' || (e.target as HTMLElement).closest('input, textarea, button')) return;
+        drag.current = { x: e.clientX, y: e.clientY, id: e.pointerId, on: false };
+        moved.current = false;
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        const g = drag.current;
+        if (!g || g.id !== e.pointerId) return;
+        const x = e.clientX - g.x, y = e.clientY - g.y;
+        if (!g.on) {
+          if (Math.abs(y) > 10 && Math.abs(y) > Math.abs(x)) { drag.current = null; return; }
+          if (Math.abs(x) < 10) return;
+          g.on = true;
+          (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+        }
+        moved.current = true;
+        setDx(Math.max(-140, Math.min(140, x)));
+      },
+      onPointerUp: () => {
+        const on = drag.current?.on;
+        drag.current = null;
+        if (on) { if (dx >= SWIPE) onRight(); else if (dx <= -SWIPE) onLeft(); }
+        setDx(0);
+      },
+      onPointerCancel: reset,
+      // A swipe is not a tap: it doesn't open the item.
+      onClickCapture: (e: React.MouseEvent) => { if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; } },
+    },
+  };
+}
+
 /** One item in a list: check, title, and what it holds (subitems, comments, files, due date). */
 export function ItemRowView({ it, path, draggable = true, onDropOn }: {
   it: ItemRow; path?: string; draggable?: boolean;
@@ -50,16 +96,30 @@ export function ItemRowView({ it, path, draggable = true, onDropOn }: {
   const nav = useNavigate();
   const tags = useTags().data?.tags;
   const [zone, setZone] = useState<Zone | null>(null);
+  // Made once per row: re-made on each render (a swipe renders often), a waiting long press would lose its timer
+  // and open the menu in the middle of the swipe.
+  const latest = useRef(() => itemMenu(it, nav));
+  latest.current = () => itemMenu(it, nav);
+  const menu = useMemo(() => menuHandlers(() => latest.current()), []);
+  const swipe = useSwipe(() => void toggleDone(it.id, it.done), () => void deleteItem(it.id, it.title, it.subTotal));
+  const dx = swipe.dx;
   const drop = onDropOn ? dropProps((d) => d.kind === 'item' && d.id !== it.id, (d) => { const z = zone ?? 'into'; setZone(null); onDropOn(d.id, z); }, (o) => { if (!o) setZone(null); }) : {};
   return (
     <li
-      className={`item-row${it.done ? ' is-done' : ''}${zone ? ` drop-${zone}` : ''}`}
+      className={`item-row${it.done ? ' is-done' : ''}${zone ? ` drop-${zone}` : ''}${dx ? ' swiping' : ''}`}
       onClick={() => nav(`/i/${it.id}`)}
       {...(draggable ? dragProps({ kind: 'item', id: it.id }, it.title) : {})}
       {...drop}
       {...(onDropOn ? { onDragOver: (e: React.DragEvent) => { (drop as ReturnType<typeof dropProps>).onDragOver(e); if (dragging()?.kind === 'item' && dragging()?.id !== it.id) setZone(zoneOf(e)); } } : {})}
-      {...menuHandlers(() => itemMenu(it, nav))}
+      {...menu}
+      {...swipe.handlers}
     >
+      {dx !== 0 && (
+        <div className={`swipe-bg ${dx > 0 ? 'right' : 'left'}${Math.abs(dx) >= SWIPE ? ' armed' : ''}`} aria-hidden>
+          {dx > 0 ? <span><Icon name="check" size={18} /> {it.done ? 'Not done' : 'Done'}</span> : <span>Delete <Icon name="trash" size={18} /></span>}
+        </div>
+      )}
+      <div className="swipe-body" style={dx ? { transform: `translateX(${dx}px)` } : undefined}>
       <CheckButton done={it.done} onToggle={() => toggleDone(it.id, it.done)} />
       <div className="item-main">
         <a className="item-title" href={`/i/${it.id}`} onClick={(e) => { e.preventDefault(); }} draggable={false}>{it.title}</a>
@@ -80,6 +140,7 @@ export function ItemRowView({ it, path, draggable = true, onDropOn }: {
         const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
         openMenu(r.right, r.bottom + 2, itemMenu(it, nav), true);
       }}><Icon name="more" size={18} /></button>
+      </div>
     </li>
   );
 }
