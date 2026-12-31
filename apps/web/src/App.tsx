@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation, useMatch, useNavigate } from 'react-router';
+import { SwipeBack, hasHistory } from './components/SwipeBack';
 import { useTranslation } from 'react-i18next';
 import { foappsLogin, loginLooping, useSession } from './lib/session';
 import { dismissToast, useToast } from './lib/data';
@@ -98,6 +99,9 @@ function Shell() {
           <Route path="*" element={<Navigate to="/inbox" replace />} />
         </Routes>
       </div>
+      {/* On a phone: swipe right to go back from a list, an item or a tag (the pages in the menu have no back). */}
+      <SwipeBack target={() => document.querySelector('.content')}
+        back={() => (/^\/(c|i|t)\//.test(loc.pathname) ? () => (hasHistory() ? nav(-1) : nav('/inbox')) : null)} />
       <ContextMenuHost />
       <DoSearch />
       <Toast />

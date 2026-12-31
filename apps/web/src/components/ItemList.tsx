@@ -112,7 +112,7 @@ export function ItemRowView({ it, path, draggable = true, onDropOn }: {
       {...drop}
       {...(onDropOn ? { onDragOver: (e: React.DragEvent) => { (drop as ReturnType<typeof dropProps>).onDragOver(e); if (dragging()?.kind === 'item' && dragging()?.id !== it.id) setZone(zoneOf(e)); } } : {})}
       {...menu}
-      {...swipe.handlers}
+      {...swipe.handlers} data-own-swipe=""
     >
       {dx !== 0 && (
         <div className={`swipe-bg ${dx > 0 ? 'right' : 'left'}${Math.abs(dx) >= SWIPE ? ' armed' : ''}`} aria-hidden>

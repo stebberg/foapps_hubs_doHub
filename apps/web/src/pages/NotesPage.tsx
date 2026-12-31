@@ -328,7 +328,7 @@ function NoteEditor({ id, body, onCreated, onPreview, onDelete }: {
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setOver(false); }}
       onDrop={(e) => { if (e.dataTransfer.files.length) { e.preventDefault(); setOver(false); void attach([...e.dataTransfer.files]); } }}>
       <div className="note-bar">
-        <button className="icon-btn note-back" aria-label="All notes" onClick={() => nav('/notes')}><Icon name="arrow-left" size={18} /></button>
+        <button className="icon-btn note-back" data-swipe-back="" aria-label="All notes" onClick={() => nav('/notes')}><Icon name="arrow-left" size={18} /></button>
         <span className={`note-status small${state === 'retry' ? ' bad' : ' muted'}`}>{status}</span>
         {note?.task && (
           <Link to={`/i/${note.task.id}`} className={`note-task-link small${note.task.done ? ' done' : ''}`} title="Open the task">
